@@ -10,12 +10,15 @@
 //
 // Réutilise le moteur (score_e_engine.dart) et les datasets (DatasetService).
 // Le Score A vient de ScoreAStore (réactif) : requis pour le verdict.
+//
+// PUB : bannière FIXE en bas (AnchoredBannerAd), visible pendant le scroll.
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
+import '../widgets/anchored_banner_ad.dart';
 import '../services/dataset_service.dart';
 import '../services/score_a_store.dart';
 import '../logic/score_e_engine.dart' as engine;
@@ -395,6 +398,8 @@ class _ChanceScreenState extends State<ChanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Pub fixe en bas : ne bouge pas pendant le scroll.
+      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: Column(
           children: [

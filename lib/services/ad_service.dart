@@ -1,100 +1,58 @@
-import 'dart:io';
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
+
+// IDs et init LevelPlay : définis dans l'écran de test (inchangé).
+import '../screens/levelplay_test_screen.dart'
+    show LevelPlayIds, LevelPlayService;
 
 /// ═══════════════════════════════════════════════════════════════════════
-///  IDs AdMob — SEUL ENDROIT de toute l'app où se trouvent les IDs.
+///  PUBS — Meta Audience Network via Unity LevelPlay (AdMob supprimé).
 /// ═══════════════════════════════════════════════════════════════════════
 ///
-/// Les écrans utilisent uniquement AdIds.banner / interstitial / native /
-/// rewarded. La bascule se fait ici, même règle sur les deux plateformes :
-///  • RELEASE (Play Store, TestFlight, App Store) → VRAIS IDs Ing-Licence ;
-///  • DEBUG (flutter run, simulateur)             → IDs de TEST Google
-///    (aucun risque de ban).
-///
-/// Où chaque ID est utilisé :
-///  • banner       → bannière 320x50 en haut de l'accueil (home_screen.dart)
-///  • interstitial → InterstitialAdService (ci-dessous)
-///  • native       → pub native de l'écran « Les admis » (admis_screen.dart)
-///  • rewarded     → bloc « Voir ma chance » de l'accueil
-///
-/// (AdMob → Applications → IngLicence Android / IngLicence iOS → Blocs d'annonces)
+/// Les IDs des blocs sont dans LevelPlayIds (levelplay_test_screen.dart).
+/// Les écrans utilisent uniquement :
+///  • AnchoredBannerAd   → bannière fixe en bas (widgets/anchored_banner_ad.dart)
+///  • LpNativeAdView     → natif (widgets/lp_native_ad.dart)
+///  • InterstitialAdService (ci-dessous)
+///  • tuile « Voir ma chance » de l'accueil → récompensé
 class AdIds {
-  // ── VRAIS IDs Android (Ing-Licence) ──
-  static const String _realBannerAndroid =
-      'ca-app-pub-4805254666545297/4273642646';
-  static const String _realInterstitialAndroid =
-      'ca-app-pub-4805254666545297/2960560975';
-  static const String _realNativeAndroid =
-      'ca-app-pub-4805254666545297/3251460150';
-  static const String _realRewardedAndroid =
-      'ca-app-pub-4805254666545297/1955435211';
+  /// Nom du placement « Native » créé dans LevelPlay (Setup → Placements)
+  /// pour IngLicence. Laisse vide pour utiliser le placement par défaut.
+  /// Si aucun natif ne s'affiche, crée un placement Native dans LevelPlay et
+  /// écris son nom ici.
+  static const String nativePlacement = '';
 
-  // ── VRAIS IDs iOS (Ing-Licence) ──
-  // ID d'application iOS (dans Info.plist) : ca-app-pub-4805254666545297~7466814012
-  static const String _realBannerIos =
-      'ca-app-pub-4805254666545297/6174088652';
-  static const String _realInterstitialIos =
-      'ca-app-pub-4805254666545297/2222226193';
-  static const String _realNativeIos =
-      'ca-app-pub-4805254666545297/5982516966';
-  static const String _realRewardedIos =
-      'ca-app-pub-4805254666545297/2924933771';
+  /// Ancien nom AdMob, gardé pour que les écrans compilent sans changement
+  /// (NativeAdManager ignore cette valeur).
+  static String get native => '';
 
-  // ── IDs de TEST officiels Google ──
-  static const String _testBannerAndroid = 'ca-app-pub-3940256099942544/6300978111';
-  static const String _testBannerIos = 'ca-app-pub-3940256099942544/2934735716';
-  static const String _testInterstitialAndroid =
-      'ca-app-pub-3940256099942544/1033173712';
-  static const String _testInterstitialIos =
-      'ca-app-pub-3940256099942544/4411468910';
-  static const String _testNativeAndroid = 'ca-app-pub-3940256099942544/2247696110';
-  static const String _testNativeIos = 'ca-app-pub-3940256099942544/3986624511';
-  static const String _testRewardedAndroid =
-      'ca-app-pub-3940256099942544/5224354917';
-  static const String _testRewardedIos = 'ca-app-pub-3940256099942544/1712485313';
+  static String get banner => LevelPlayIds.banner;
+  static String get interstitial => LevelPlayIds.interstitial;
+  static String get rewarded => LevelPlayIds.rewarded;
 
-  static String _pick({
-    required String realAndroid,
-    required String realIos,
-    required String testAndroid,
-    required String testIos,
-  }) {
-    final bool ios = Platform.isIOS;
-    if (kReleaseMode) return ios ? realIos : realAndroid;
-    return ios ? testIos : testAndroid;
-  }
-
-  static String get banner => _pick(
-        realAndroid: _realBannerAndroid,
-        realIos: _realBannerIos,
-        testAndroid: _testBannerAndroid,
-        testIos: _testBannerIos,
-      );
-  static String get interstitial => _pick(
-        realAndroid: _realInterstitialAndroid,
-        realIos: _realInterstitialIos,
-        testAndroid: _testInterstitialAndroid,
-        testIos: _testInterstitialIos,
-      );
-  static String get native => _pick(
-        realAndroid: _realNativeAndroid,
-        realIos: _realNativeIos,
-        testAndroid: _testNativeAndroid,
-        testIos: _testNativeIos,
-      );
-  static String get rewarded => _pick(
-        realAndroid: _realRewardedAndroid,
-        realIos: _realRewardedIos,
-        testAndroid: _testRewardedAndroid,
-        testIos: _testRewardedIos,
-      );
+  /// false = pas d'IDs pour cette plateforme (ex. iOS tant que les blocs iOS
+  /// ne sont pas créés) : aucune pub n'est demandée, l'app marche normalement.
+  static bool get enabled =>
+      LevelPlayIds.banner.isNotEmpty &&
+      LevelPlayIds.interstitial.isNotEmpty &&
+      LevelPlayIds.rewarded.isNotEmpty;
 }
 
-// NB : l'ancienne bannière du bas (HomeBannerAd) a été supprimée — la
-// bannière est désormais en haut de l'accueil (_TopBannerAd, home_screen.dart).
+// ═══════════════════════════════════════════════════════════════════════
+//  LOGS PUBS — visibles dans le terminal de `flutter run` (aussi en release)
+// ═══════════════════════════════════════════════════════════════════════
+// Toutes les lignes commencent par [ADS] : facile à repérer.
+
+void logAdLoaded(String where) {
+  debugPrint('[ADS] ✅ $where chargée');
+}
+
+void logAdError(String where, Object error) {
+  debugPrint('[ADS] ❌ $where échec : $error');
+}
 
 /// Service interstitiel avec DEUX déclencheurs indépendants, un même pool
 /// d'annonce et un même cap de temps :
@@ -103,21 +61,26 @@ class AdIds {
 ///    [_everyEcole] ouvertures de fiche école (point de rupture naturel, peu
 ///    gênant). À appeler AU RETOUR d'une fiche.
 ///  • [registerAction] — actions générales (ex. « Calculer le Score A ») :
-///    une pub toutes les [_every]. Rare, donc quasi silencieux.
+///    une pub toutes les [_every].
 ///
-/// Cap de temps [_cooldown] GLOBAL : jamais deux plein-écran à moins de 60 s,
-/// quel que soit le compteur qui déclenche. C'est le vrai levier anti-agacement.
+/// Cap de temps [_cooldown] GLOBAL : jamais deux plein-écran à moins de 60 s.
 ///
 /// AVERTISSEMENT « Pub dans 3 » : avant chaque interstitiel, une pilule
-/// navy avec compte à rebours (AdIncomingPill) s'affiche 3 s au-dessus de la
-/// navbar, PUIS la pub s'ouvre. Elle n'apparaît QUE si la pub est déjà
-/// chargée (jamais d'annonce d'une pub qui ne vient pas).
+/// navy avec compte à rebours (AdIncomingPill) s'affiche 3 s, PUIS la pub
+/// s'ouvre. Elle n'apparaît QUE si la pub est déjà chargée.
 ///
-/// N'appelle JAMAIS ces méthodes dans les onChanged des champs de notes, ni
-/// sur un simple changement d'onglet.
+/// RECHARGEMENT après échec : délai PROGRESSIF (30 s, 60 s, 120 s, 240 s,
+/// puis 5 min max).
 class InterstitialAdService {
-  static InterstitialAd? _ad;
+  static LevelPlayInterstitialAd? _ad;
+  static bool _ready = false;
   static bool _loading = false;
+
+  // Retry progressif après échec de chargement.
+  static int _failures = 0;
+  static Timer? _retryTimer;
+  static const int _retryBaseSeconds = 30;
+  static const int _retryMaxSeconds = 300;
 
   // Compteur "actions générales" (ex. clic sur « Calculer le Score A »).
   static int _actions = 0;
@@ -134,28 +97,58 @@ class InterstitialAdService {
   // true pendant le compte à rebours + la pub : évite un double déclenchement.
   static bool _showing = false;
 
-  static void load() {
-    if (_loading || _ad != null) return;
+  static Future<void> load() async {
+    if (!AdIds.enabled || _loading || _ready) return;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _loading = true;
-    InterstitialAd.load(
-      adUnitId: AdIds.interstitial,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          _loading = false;
-          _ad = ad;
-        },
-        onAdFailedToLoad: (_) {
-          _loading = false;
-          _ad = null;
-        },
-      ),
+    final bool ok = await LevelPlayService.instance.ensureInit();
+    if (!ok) {
+      _loading = false;
+      _failures++;
+      logAdError('Interstitiel', 'init LevelPlay');
+      _scheduleRetry();
+      return;
+    }
+    _ad ??= LevelPlayInterstitialAd(adUnitId: AdIds.interstitial)
+      ..setListener(_InterstitialListener());
+    _ad!.loadAd();
+  }
+
+  static void _onLoaded() {
+    _loading = false;
+    _ready = true;
+    _failures = 0;
+    logAdLoaded('Interstitiel');
+  }
+
+  static void _onLoadFailed(Object error) {
+    _loading = false;
+    _ready = false;
+    _failures++;
+    logAdError('Interstitiel', error);
+    _scheduleRetry();
+  }
+
+  static void _onClosedOrFailedToShow() {
+    _showing = false;
+    _ready = false;
+    load(); // précharge la prochaine
+  }
+
+  /// Programme UN nouvel essai après un délai qui double à chaque échec.
+  static void _scheduleRetry() {
+    final int seconds = math.min(
+      _retryMaxSeconds,
+      _retryBaseSeconds * (1 << math.min(_failures - 1, 4)),
     );
+    debugPrint('[ADS] ⏳ Interstitiel : nouvel essai dans $seconds s '
+        '(échec n°$_failures)');
+    _retryTimer?.cancel();
+    _retryTimer = Timer(Duration(seconds: seconds), load);
   }
 
   /// Ouverture de fiche école (à appeler AU RETOUR de la fiche).
-  /// Affiche une pub toutes les [_everyEcole] ouvertures, si prête et si le
-  /// cooldown est respecté.
   static void registerEcoleOpen() {
     _ecoleOpens++;
     if (_ecoleOpens < _everyEcole) return;
@@ -163,52 +156,71 @@ class InterstitialAdService {
   }
 
   /// Action générale significative (ex. « Calculer le Score A »).
-  /// Affiche une pub toutes les [_every] actions.
   static void registerAction() {
     _actions++;
     if (_actions < _every) return;
     if (_tryShow()) _actions = 0;
   }
 
-  /// Tente d'afficher l'interstitiel.
-  /// Retourne true UNIQUEMENT si la pub a été réellement affichée (→ l'appelant
-  /// remet alors son compteur à zéro). Sinon on garde le compteur : la pub
-  /// partira à la prochaine action, une fois le cooldown écoulé / l'ad prête.
+  /// Tente d'afficher l'interstitiel. Retourne true UNIQUEMENT si la pub va
+  /// réellement s'afficher (→ l'appelant remet alors son compteur à zéro).
   static bool _tryShow() {
-    // Déjà en cours (compte à rebours ou pub à l'écran).
+    if (!AdIds.enabled) return false;
     if (_showing) return false;
 
-    // Cap de temps : on ne montre pas, mais on n'oublie pas le compteur.
     final last = _lastShown;
     if (last != null && DateTime.now().difference(last) < _cooldown) {
       return false;
     }
 
     final ad = _ad;
-    if (ad == null) {
-      load(); // pas prête : on précharge pour la prochaine fois
+    if (ad == null || !_ready) {
+      if (_retryTimer == null) load();
       return false;
     }
 
     // La pub est prête -> on la réserve, puis avertissement 3 s, puis pub.
-    _ad = null;
+    _ready = false;
     _showing = true;
     _lastShown = DateTime.now();
-    ad.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (a) {
-        a.dispose();
-        _showing = false;
-        load(); // précharge la prochaine
-      },
-      onAdFailedToShowFullScreenContent: (a, error) {
-        a.dispose();
-        _showing = false;
-        load();
-      },
-    );
-    AdIncomingPill.show(onDone: ad.show);
+    AdIncomingPill.show(onDone: () {
+      try {
+        ad.showAd(placementName: 'Default');
+      } catch (e) {
+        debugPrint('[ADS] ❌ Interstitiel : échec d\'affichage $e');
+        _onClosedOrFailedToShow();
+      }
+    });
     return true;
   }
+}
+
+class _InterstitialListener with LevelPlayInterstitialAdListener {
+  @override
+  void onAdLoaded(LevelPlayAdInfo adInfo) => InterstitialAdService._onLoaded();
+
+  @override
+  void onAdLoadFailed(LevelPlayAdError error) =>
+      InterstitialAdService._onLoadFailed(error);
+
+  @override
+  void onAdDisplayed(LevelPlayAdInfo adInfo) {}
+
+  @override
+  void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) {
+    logAdError('Interstitiel (affichage)', error);
+    InterstitialAdService._onClosedOrFailedToShow();
+  }
+
+  @override
+  void onAdClicked(LevelPlayAdInfo adInfo) {}
+
+  @override
+  void onAdClosed(LevelPlayAdInfo adInfo) =>
+      InterstitialAdService._onClosedOrFailedToShow();
+
+  @override
+  void onAdInfoChanged(LevelPlayAdInfo adInfo) {}
 }
 
 // ═══════════════════════════════════════════════════════════════════════

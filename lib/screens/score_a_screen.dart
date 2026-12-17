@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
 import '../logic/score_a.dart';
 import '../services/score_a_store.dart';
 import '../services/ad_service.dart';
+import '../widgets/lp_native_ad.dart';
 
-// PUBS : l'ID du bloc natif vient de AdIds.native (ad_service.dart).
+// PUBS :
+//  • bannière 320x50 SOUS LE HEADER (TopBannerAd), à la place du texte
+//    d'intro ; elle reste collée au header pendant le scroll et ne prend
+//    aucune place tant qu'elle n'est pas chargée ;
+//  • natif sous le résultat (AdIds.native).
 //
 // FORMULAIRE — design « A · Minimal » :
 //  • une carte blanche par section, titre précédé d'un petit trait bleu ;
@@ -46,50 +50,6 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
   ScoreAResult? _result;
   String? _error;
 
-  // --- Publicité native (affichée SOUS le résultat) ---
-  NativeAd? _nativeAd;
-  bool _nativeAdReady = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadNativeAd();
-  }
-
-  void _loadNativeAd() {
-    _nativeAd = NativeAd(
-      adUnitId: AdIds.native,
-      request: const AdRequest(),
-      // Template « medium » ≈ 300×250 : c'est le format qui capte le plus de
-      // demande (display + vidéo) tout en restant intégré au design.
-      nativeTemplateStyle: NativeTemplateStyle(
-        templateType: TemplateType.medium,
-        mainBackgroundColor: Colors.white,
-        cornerRadius: 14,
-        callToActionTextStyle: NativeTemplateTextStyle(
-          backgroundColor: AppColors.blue,
-          textColor: Colors.white,
-          style: NativeTemplateFontStyle.bold,
-          size: 15,
-        ),
-      ),
-      listener: NativeAdListener(
-        onAdLoaded: (ad) {
-          if (!mounted) {
-            ad.dispose();
-            return;
-          }
-          setState(() => _nativeAdReady = true);
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          _nativeAd = null;
-          // On reste silencieux : pas de pub = pas de bloc, l'écran reste propre.
-        },
-      ),
-    )..load();
-  }
-
   @override
   void dispose() {
     for (final c in [
@@ -98,7 +58,6 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
     ]) {
       c.dispose();
     }
-    _nativeAd?.dispose();
     super.dispose();
   }
 
@@ -161,14 +120,8 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(
-                  16, 18, 16, 24 + MediaQuery.paddingOf(context).bottom),
+                  16, 14, 16, 24 + MediaQuery.paddingOf(context).bottom),
               children: [
-                const Text(
-                  'Renseignez vos moyennes, rangs et langues. Le calcul suit les critères du MESRS (base 100).',
-                  style: TextStyle(fontSize: 14, height: 1.55, color: AppColors.gray),
-                ),
-                const SizedBox(height: 16),
-
                 _Section(
                   title: 'Informations générales',
                   child: Row(
@@ -234,10 +187,7 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
                   // --- Natif juste sous le résultat : moment de valeur,
                   // 100% de visibilité, et il ne s'affiche que si l'ad
                   // est bien chargée (sinon rien, écran propre). ---
-                  if (_nativeAdReady && _nativeAd != null) ...[
-                    const SizedBox(height: 18),
-                    _NativeAdCard(ad: _nativeAd!),
-                  ],
+                  const LpNativeAdView(height: 290, topSpacing: 18),
                 ],
               ],
             ),
@@ -360,30 +310,6 @@ class _Section extends StatelessWidget {
           const SizedBox(height: 12),
           child,
         ],
-      ),
-    );
-  }
-}
-
-// --- Bloc natif stylé (bordure + coins arrondis raccord avec le design) ---
-
-class _NativeAdCard extends StatelessWidget {
-  const _NativeAdCard({required this.ad});
-  final NativeAd ad;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      // Hauteur fixe indispensable : dans un ListView, le AdWidget n'a pas de
-      // contrainte de hauteur propre. 320 = taille du template « medium ».
-      child: SizedBox(
-        height: 320,
-        width: double.infinity,
-        child: AdWidget(ad: ad),
       ),
     );
   }

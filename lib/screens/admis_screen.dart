@@ -8,13 +8,16 @@
 // hero (crest + KPIs Admis/Filières/Meilleur) puis les filières en accordéon
 // avec le tableau Rang / Nom / Score et la ligne « seuil ».
 //
-// PUBS : l'ID du bloc natif vient de AdIds.native (ad_service.dart).
+// PUBS :
+//  • liste : bannière FIXE en bas (AnchoredBannerAd), visible pendant le
+//    scroll, + natifs in-feed (AdIds.native) ;
+//  • détail d'une école : natif FIXE en bas (_AdmisBottomNativeAd).
 
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
+import '../widgets/anchored_banner_ad.dart';
 import '../services/ad_service.dart';
 import '../services/dataset_service.dart';
 import '../services/native_ad_manager.dart';
@@ -22,7 +25,7 @@ import '../services/native_ad_manager.dart';
 // 1 natif toutes les _kAdEvery écoles, plafonné à _kMaxAds, hauteur _kNativeAdHeight.
 const int _kAdEvery = 5;
 const int _kMaxAds = 3;
-const double _kNativeAdHeight = 205;
+const double _kNativeAdHeight = 270;
 
 class AdmisScreen extends StatefulWidget {
   const AdmisScreen({super.key});
@@ -143,6 +146,8 @@ class _AdmisScreenState extends State<AdmisScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // Pub fixe en bas : ne bouge pas pendant le scroll.
+      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -457,9 +462,8 @@ class _AdmisSchoolScreen extends StatelessWidget {
     // Transparent pour laisser voir le dégradé d'AppBackground.
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // Natif fixe en bas, ancré comme une nav bar (façon _NativeAdBlock de
-      // l'accueil). Reste en place pendant que la liste défile.
-      bottomNavigationBar: const _AdmisBottomNativeAd(),
+      // Bannière Meta fixe en bas. Reste en place pendant que la liste défile.
+      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: SafeArea(
           child: Column(
@@ -578,84 +582,6 @@ class _AdmisSchoolScreen extends StatelessWidget {
     final letters = nom.replaceAll(RegExp(r'[^A-Za-zÀ-ÿ]'), '');
     return (letters.isEmpty ? '?' : letters.substring(0, letters.length >= 3 ? 3 : letters.length))
         .toUpperCase();
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-//  NATIF FIXE EN BAS (façon nav bar) — template « small », comme l'accueil
-// ─────────────────────────────────────────────────────────────────────────
-
-/// Natif ancré en bas de l'écran des admis d'une école. Utilise le template
-/// Google « small » (compact, horizontal, ~120 px) : aucun code natif requis,
-/// marche aussi sur iOS. Tant que l'annonce n'est pas chargée, rien n'est
-/// affiché (le bottomNavigationBar prend une hauteur nulle).
-class _AdmisBottomNativeAd extends StatefulWidget {
-  const _AdmisBottomNativeAd();
-
-  @override
-  State<_AdmisBottomNativeAd> createState() => _AdmisBottomNativeAdState();
-}
-
-class _AdmisBottomNativeAdState extends State<_AdmisBottomNativeAd> {
-  NativeAd? _ad;
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  void _load() {
-    _ad = NativeAd(
-      adUnitId: AdIds.native,
-      request: const AdRequest(),
-      nativeTemplateStyle: NativeTemplateStyle(
-        templateType: TemplateType.small,
-        mainBackgroundColor: Colors.white,
-        cornerRadius: 0,
-      ),
-      listener: NativeAdListener(
-        onAdLoaded: (ad) {
-          if (!mounted) {
-            ad.dispose();
-            return;
-          }
-          setState(() => _loaded = true);
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          _ad = null;
-          // Silencieux : pas de pub = pas de barre.
-        },
-      ),
-    )..load();
-  }
-
-  @override
-  void dispose() {
-    _ad?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_loaded || _ad == null) return const SizedBox.shrink();
-    return Container(
-      // Petite bordure haute pour détacher la barre du contenu.
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFEEF0F7))),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 90, // hauteur mini du template small (monte à ~96 si rogné)
-          width: double.infinity,
-          child: AdWidget(ad: _ad!),
-        ),
-      ),
-    );
   }
 }
 

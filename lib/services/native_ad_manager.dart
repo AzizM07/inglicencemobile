@@ -1,108 +1,43 @@
 // native_ad_manager.dart
 //
-// Gère un petit POOL d'annonces natives pour un écran-liste :
-//  • précharge les annonces À L'AVANCE (avant que l'user scrolle jusqu'à elles) ;
-//  • GARDE chaque annonce en mémoire (une par « slot ») → quand on scrolle et
-//    qu'on revient, la MÊME annonce est réaffichée instantanément, sans
-//    rechargement ni disparition ;
-//  • ne les libère qu'UNE fois, au dispose de l'écran.
+// Les natifs passent maintenant par Meta (Unity LevelPlay) : chaque pub se
+// charge dans son propre widget (LpNativeAdView, widgets/lp_native_ad.dart),
+// qui la garde en mémoire au scroll (wantKeepAlive).
 //
-// Le widget InFeedNativeAd (public, réutilisable) affiche l'annonce d'un slot,
-// avec wantKeepAlive pour ne jamais être détruit au scroll. Utilisé par
-// Score E, Admis et Écoles.
+// Ce fichier garde les mêmes noms qu'avant (NativeAdManager, InFeedNativeAd)
+// pour que les écrans Score E / Les admis / Les écoles continuent de
+// fonctionner sans changement :
+//  • NativeAdManager ne sert plus qu'à porter le plafond [maxAds] ;
+//  • InFeedNativeAd affiche une pub native à l'emplacement d'un slot.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
+
+import '../widgets/lp_native_ad.dart';
 
 class NativeAdManager {
   NativeAdManager({
-    required this.adUnitId,
-    required this.factoryId,
+    // Anciens paramètres AdMob, ignorés (gardés pour compatibilité).
+    String adUnitId = '',
+    String factoryId = '',
     this.maxAds = 3,
   });
 
-  final String adUnitId;
-  final String factoryId;
   final int maxAds;
 
-  final Map<int, ValueNotifier<NativeAd?>> _slots = {};
-  final Set<int> _loading = {};
-  bool _disposed = false;
+  /// Plus de préchargement central : chaque pub se charge à l'affichage.
+  void preload(int count) {}
 
-  /// Notifier du slot [index]. Lance le chargement si ce n'est pas déjà fait.
-  ValueListenable<NativeAd?> slot(int index) {
-    final n = _slots.putIfAbsent(index, () => ValueNotifier<NativeAd?>(null));
-    if (!_disposed &&
-        index < maxAds &&
-        n.value == null &&
-        !_loading.contains(index)) {
-      _startLoad(index, n);
-    }
-    return n;
-  }
-
-  /// Précharge d'avance [count] slots (à appeler dès que la liste est connue).
-  void preload(int count) {
-    final c = count > maxAds ? maxAds : count;
-    for (int i = 0; i < c; i++) {
-      slot(i);
-    }
-  }
-
-  void _startLoad(int index, ValueNotifier<NativeAd?> n) {
-    _loading.add(index);
-    late final NativeAd ad;
-    ad = NativeAd(
-      adUnitId: adUnitId,
-      factoryId: factoryId,
-      request: const AdRequest(),
-      listener: NativeAdListener(
-        onAdLoaded: (_) {
-          _loading.remove(index);
-          if (_disposed) {
-            ad.dispose();
-            return;
-          }
-          n.value = ad; // → le widget du slot s'affiche
-        },
-        onAdFailedToLoad: (a, error) {
-          _loading.remove(index);
-          a.dispose();
-          // On laisse la valeur à null : le slot reste vide (pas de trou).
-        },
-      ),
-    )..load();
-  }
-
-  /// Libère toutes les annonces et notifiers. À appeler au dispose de l'écran.
-  void dispose() {
-    _disposed = true;
-    for (final n in _slots.values) {
-      n.value?.dispose();
-      n.dispose();
-    }
-    _slots.clear();
-    _loading.clear();
-  }
+  void dispose() {}
 }
 
-/// Affiche l'annonce native du slot [slotIndex] fournie par [manager].
-///
-/// • Mise en page 100 % maison (Android : ecole_native_ad.xml +
-///   EcoleNativeAdFactory.kt) via le factoryId du manager.
-/// • L'annonce est préchargée + mise en cache par le manager : ni rechargée ni
-///   détruite au scroll (wantKeepAlive) → elle reste en place.
-/// • Tant que l'annonce n'est pas prête, n'occupe aucune place.
-///
-/// NB iOS : sans factory iOS enregistrée, ce natif ne s'affiche pas (pas de
-/// crash) tant qu'on n'a pas fait l'équivalent Swift.
-class InFeedNativeAd extends StatefulWidget {
+/// Affiche une pub native Meta à l'emplacement [slotIndex] (au-delà de
+/// [NativeAdManager.maxAds], rien n'est affiché).
+class InFeedNativeAd extends StatelessWidget {
   const InFeedNativeAd({
     super.key,
     required this.manager,
     required this.slotIndex,
-    this.height = 205,
+    this.height = 270,
   });
 
   final NativeAdManager manager;
@@ -110,28 +45,8 @@ class InFeedNativeAd extends StatefulWidget {
   final double height;
 
   @override
-  State<InFeedNativeAd> createState() => _InFeedNativeAdState();
-}
-
-class _InFeedNativeAdState extends State<InFeedNativeAd>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
   Widget build(BuildContext context) {
-    super.build(context); // requis par AutomaticKeepAliveClientMixin
-
-    return ValueListenableBuilder<NativeAd?>(
-      valueListenable: widget.manager.slot(widget.slotIndex),
-      builder: (context, ad, _) {
-        if (ad == null) return const SizedBox.shrink();
-        return SizedBox(
-          height: widget.height,
-          width: double.infinity,
-          child: AdWidget(ad: ad),
-        );
-      },
-    );
+    if (slotIndex >= manager.maxAds) return const SizedBox.shrink();
+    return LpNativeAdView(height: height, topSpacing: 14);
   }
 }

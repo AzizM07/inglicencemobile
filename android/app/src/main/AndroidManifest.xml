@@ -14,11 +14,6 @@
         android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true">
 
-        <!-- AdMob App ID — VRAI ID Ing-Licence -->
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-4805254666545297~2002702521"/>
-
         <!-- Canal de notification par défaut pour FCM (doit correspondre à
              l'id du canal dans notification_service.dart : high_importance_channel) -->
         <meta-data

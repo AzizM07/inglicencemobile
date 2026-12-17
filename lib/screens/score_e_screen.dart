@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
@@ -21,7 +20,7 @@ const int _kMaxAds = 3;
 // ecole_native_ad.xml). 205 laisse de la marge pour que le bouton « Install »
 // ne soit jamais rogné. Si tu la trouves trop haute, passe le body à
 // maxLines="1" dans le XML et redescends vers ~170.
-const double _kNativeAdHeight = 205;
+const double _kNativeAdHeight = 270;
 
 // Nombre de filières affichées sur une carte avant « +N ».
 const int _kChipsPreview = 4;
@@ -263,7 +262,8 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
       final bool finDeBloc = (i + 1) % _kAdEvery == 0;
       final bool resteApres = i < eligibles.length - 1;
       if (finDeBloc && resteApres && adSlot < _kMaxAds) {
-        children.add(_InFeedNativeAd(manager: _adManager, slotIndex: adSlot));
+        children.add(InFeedNativeAd(
+            manager: _adManager, slotIndex: adSlot, height: _kNativeAdHeight));
         adSlot++;
       }
     }
@@ -467,62 +467,6 @@ class _EcoleMatch {
   _EcoleMatch(this.ecole, this.filieres);
   final Map<String, dynamic> ecole;
   final List<Map<String, dynamic>> filieres;
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-//  NATIF IN-FEED — carte personnalisée, préchargée & mise en cache
-// ─────────────────────────────────────────────────────────────────────────
-
-/// Affiche l'annonce native du slot [slotIndex] fournie par [manager].
-///
-/// • La mise en page est 100 % maison (Android : ecole_native_ad.xml +
-///   EcoleNativeAdFactory.kt).
-/// • L'annonce est PRÉCHARGÉE et MISE EN CACHE par le manager : elle n'est ni
-///   rechargée ni détruite quand on scrolle (wantKeepAlive) → elle reste en
-///   place et réapparaît instantanément.
-/// • Tant que l'annonce n'est pas prête, la carte n'occupe aucune place
-///   (l'espacement est inclus ici pour ne pas laisser de trou).
-///
-/// NB iOS : sans factory iOS enregistrée, ce natif ne s'affiche pas (pas de
-/// crash) tant qu'on n'a pas fait l'équivalent Swift.
-class _InFeedNativeAd extends StatefulWidget {
-  const _InFeedNativeAd({required this.manager, required this.slotIndex});
-
-  final NativeAdManager manager;
-  final int slotIndex;
-
-  @override
-  State<_InFeedNativeAd> createState() => _InFeedNativeAdState();
-}
-
-class _InFeedNativeAdState extends State<_InFeedNativeAd>
-    with AutomaticKeepAliveClientMixin {
-  // Empêche la destruction de la carte quand elle sort de l'écran au scroll.
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context); // requis par AutomaticKeepAliveClientMixin
-
-    return ValueListenableBuilder<NativeAd?>(
-      valueListenable: widget.manager.slot(widget.slotIndex),
-      builder: (context, ad, _) {
-        if (ad == null) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(top: 14),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              height: _kNativeAdHeight,
-              width: double.infinity,
-              child: AdWidget(ad: ad),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
 
 /// Champ affiché dans le header : licence choisie ou invite.

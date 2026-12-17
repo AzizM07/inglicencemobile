@@ -1,25 +1,30 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
-import '../widgets/app_header.dart';
 import '../services/dataset_service.dart';
 import '../services/score_a_store.dart';
 import '../logic/score_e_engine.dart' as engine;
 import '../services/ad_service.dart';
+import '../widgets/anchored_banner_ad.dart';
 import 'score_a_screen.dart';
 
 /// Détails d'une école : port de afficher() + renderEcole() + onCalculer().
 ///
-/// DESIGN « B · accordéon » — épuré, peu de couleur :
-///  • fond gris très clair, cartes blanches, texte foncé ;
-///  • la page liste les spécialités (code + nom) ; une seule s'ouvre à la fois ;
-///  • une spécialité ouverte montre : le choix éventuel, les notes /20
-///    (limitées de 0 à 20), le bouton corail, puis UN verdict ;
-///  • tout le reste (formule, licences, seuils, autres formules) est replié
-///    sous « Détails ».
-/// Couleurs : bleu = admissible probable / focus ; corail = bouton, limite,
-/// difficile. Logique inchangée : score_e_engine, crosswalk, seuils,
-/// interstitiel après un calcul réussi.
+/// DESIGN — simple, bleu + corail uniquement :
+///  • header COMPACT : retour + sigle + nom sur une ligne, Score A en pastille
+///    (pas de code école) ;
+///  • toutes les spécialités sont OUVERTES ;
+///  • chaque carte : bandeau bleu clair (code + nom) + liseré bleu à gauche,
+///    séparées par un espace net — aucune icône ;
+///  • licences acceptées + formule (opérations) TOUJOURS visibles ;
+///  • choix (année / type / licence) PRÉ-REMPLI avec la 1re option, et le
+///    champ « clignote » quelques secondes pour montrer qu'on peut le changer ;
+///  • notes /20 (limitées 0 → 20) + bouton « Calculer » (navy) ;
+///  • seuils et autres formules repliés sous « Seuils et autres formules » ;
+///  • BANNIÈRE PUB FIXE en bas (style Sofascore) : reste visible pendant le
+///    scroll ; n'occupe aucune place tant qu'elle n'est pas chargée.
+/// Logique inchangée : score_e_engine, crosswalk, seuils, interstitiel.
 
 const Color _kPageBg = Color(0xFFF4F5F9);
 const Color _kFieldBg = Color(0xFFF4F5F9);
@@ -31,6 +36,12 @@ const Color _kBlueSoft = Color(0xFFE8EDFF);
 const Color _kCoral = Color(0xFFFF6B5B);
 const Color _kCoralSoft = Color(0xFFFFECE9);
 const Color _kCoralText = Color(0xFFD2493A);
+const Color _kNavy = Color(0xFF14183A);
+
+/// Nuance des cartes : (fond du bandeau, couleur d'accent) — bleu pour toutes.
+const List<(Color, Color)> _kTints = [
+  (Color(0xFFEEF1FF), Color(0xFF3D5AFE)),
+];
 
 /// Nombre au format français : 54.98 -> « 54,98 ».
 String _fr(num v) => v.toStringAsFixed(2).replaceAll('.', ',');
@@ -53,9 +64,6 @@ class _Bundle {
 
 class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
   late Future<_Bundle> _future;
-
-  /// Spécialité ouverte (une seule à la fois). La 1re est ouverte par défaut.
-  int? _openIndex = 0;
 
   @override
   void initState() {
@@ -98,23 +106,32 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _kPageBg,
-      body: FutureBuilder<_Bundle>(
-        future: _future,
-        builder: (context, snap) {
-          final sigle = (snap.data?.dataEcole['sigle'] ?? '').toString().trim();
-          return Column(
-            children: [
-              AppHeader(
-                onBack: () => Navigator.of(context).maybePop(),
-                eyebrow: 'Mutation 2025 · ${widget.ecoleId}',
-                title: sigle.isNotEmpty ? sigle : widget.ecoleId,
-              ),
-              Expanded(child: _body(snap)),
-            ],
-          );
-        },
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light, // icônes claires sur le header bleu
+      child: Scaffold(
+        backgroundColor: _kPageBg,
+        // Pub fixe en bas (pas de navbar sur cette page) : elle ne bouge pas
+        // quand on scrolle. Rien n'est affiché tant qu'elle n'est pas chargée.
+        bottomNavigationBar: const AnchoredBannerAd(),
+        body: FutureBuilder<_Bundle>(
+          future: _future,
+          builder: (context, snap) {
+            final e = snap.data?.dataEcole;
+            final sigle = (e?['sigle'] ?? '').toString().trim();
+            final nom = (e?['nom'] ?? '').toString().trim();
+            return Column(
+              children: [
+                _CompactHeader(
+                  title: sigle.isNotEmpty ? sigle : (nom.isNotEmpty ? nom : '…'),
+                  subtitle: sigle.isNotEmpty ? nom : '',
+                  scoreA: snap.data?.scoreA,
+                  onBack: () => Navigator.of(context).maybePop(),
+                ),
+                Expanded(child: _body(snap)),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -137,33 +154,25 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
     final specs = ((b.formulesEcole?['specialites']) as List?)
             ?.cast<Map<String, dynamic>>() ??
         [];
-    final nom = (b.dataEcole['nom'] ?? b.dataEcole['sigle'] ?? '').toString();
     final n = specs.length;
 
     // Pas de SafeArea : le padding bas inclut la barre système Android.
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.fromLTRB(
-          16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
+          12, 12, 12, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        // ── Nom de l'école + infos ──
-        Text(nom,
-            style: const TextStyle(
-                fontSize: 18.5,
-                height: 1.3,
-                fontWeight: FontWeight.w700,
-                color: AppColors.ink)),
-        const SizedBox(height: 4),
-        Text(
-          n == 0
-              ? 'Aucune spécialité'
-              : '$n spécialité${n > 1 ? 's' : ''} · touche pour calculer',
-          style: const TextStyle(fontSize: 13, color: _kMuted),
+        if (b.scoreA == null) ...[
+          _NoScoreA(onCalculer: _openScoreA),
+          const SizedBox(height: 12),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
+          child: Text(
+            n == 0 ? 'Aucune spécialité' : '$n spécialité${n > 1 ? 's' : ''}',
+            style: const TextStyle(fontSize: 12.5, color: _kMuted),
+          ),
         ),
-        const SizedBox(height: 12),
-        _ScoreALine(scoreA: b.scoreA, onCalculer: _openScoreA),
-        const SizedBox(height: 14),
-
         if (b.formulesEcole == null || specs.isEmpty)
           Container(
             padding: const EdgeInsets.all(18),
@@ -178,17 +187,15 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
         else
           for (int i = 0; i < specs.length; i++)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 14),
               child: _SpecCard(
                 key: ValueKey('spec_$i'),
                 spec: specs[i],
+                tint: _kTints[i % _kTints.length],
                 dataEcole: b.dataEcole,
                 admis2026: b.admis2026,
                 admis2025: b.admis2025,
                 scoreA: b.scoreA,
-                expanded: _openIndex == i,
-                onToggle: () => setState(
-                    () => _openIndex = _openIndex == i ? null : i),
               ),
             ),
       ],
@@ -196,35 +203,88 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
   }
 }
 
-/// Ligne discrète « Ton Score A : 54,98 », ou invitation à le calculer.
-class _ScoreALine extends StatelessWidget {
-  const _ScoreALine({required this.scoreA, required this.onCalculer});
+/// Header bleu compact : ← · sigle (+ nom) · pastille Score A.
+class _CompactHeader extends StatelessWidget {
+  const _CompactHeader({
+    required this.title,
+    required this.subtitle,
+    required this.scoreA,
+    required this.onBack,
+  });
+  final String title, subtitle;
   final double? scoreA;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final double top = MediaQuery.paddingOf(context).top;
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(12, top + 8, 14, 14),
+      decoration: const BoxDecoration(
+        color: AppColors.blue,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+      ),
+      child: Row(
+        children: [
+          Material(
+            color: Colors.white.withOpacity(.18),
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onBack,
+              child: const SizedBox(
+                width: 38,
+                height: 38,
+                child: Icon(Icons.arrow_back_rounded, color: Colors.white, size: 21),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white)),
+                if (subtitle.isNotEmpty)
+                  Text(subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: Color(0xFFDCE3FF))),
+              ],
+            ),
+          ),
+          if (scoreA != null) ...[
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(.18),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text('Score A ${_fr(scoreA!)}',
+                  style: const TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Invitation corail : pas encore de Score A → ouvre l'écran Score A.
+class _NoScoreA extends StatelessWidget {
+  const _NoScoreA({required this.onCalculer});
   final VoidCallback onCalculer;
 
   @override
   Widget build(BuildContext context) {
-    final a = scoreA;
-    if (a != null) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(children: [
-          const Icon(Icons.calculate_outlined, size: 19, color: _kMuted),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text('Ton Score A',
-                style: TextStyle(fontSize: 13.5, color: _kSoftText)),
-          ),
-          Text(_fr(a),
-              style: const TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink)),
-        ]),
-      );
-    }
     return Material(
       color: _kCoralSoft,
       borderRadius: BorderRadius.circular(14),
@@ -234,8 +294,6 @@ class _ScoreALine extends StatelessWidget {
         child: const Padding(
           padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(children: [
-            Icon(Icons.info_outline_rounded, size: 19, color: _kCoralText),
-            SizedBox(width: 10),
             Expanded(
               child: Text('Calcule d\'abord ton Score A pour avoir ton verdict',
                   style: TextStyle(fontSize: 13, height: 1.35, color: _kCoralText)),
@@ -249,7 +307,7 @@ class _ScoreALine extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-//  SPÉCIALITÉ (accordéon)
+//  SPÉCIALITÉ (carte ouverte, nuance bleue ou corail)
 // ─────────────────────────────────────────────────────────────────────────
 
 class _SpecCard extends StatefulWidget {
@@ -260,15 +318,13 @@ class _SpecCard extends StatefulWidget {
     required this.admis2026,
     required this.admis2025,
     required this.scoreA,
-    required this.expanded,
-    required this.onToggle,
+    required this.tint,
   });
   final Map<String, dynamic> spec;
   final Map<String, dynamic> dataEcole;
   final dynamic admis2026, admis2025;
   final double? scoreA;
-  final bool expanded;
-  final VoidCallback onToggle;
+  final (Color, Color) tint; // (fond du bandeau, accent)
 
   @override
   State<_SpecCard> createState() => _SpecCardState();
@@ -282,6 +338,9 @@ class _SpecCardState extends State<_SpecCard> {
   late final String _ecoleId;
 
   int? _selectedIdx; // index de groupe choisi
+  String? _pickedLicence; // licence choisie (mode « licence exacte »)
+  int? _licVerifOpt; // option choisie (mode « licence vérifiée »)
+  bool _pulse = false; // fait clignoter le champ de choix pré-rempli
   String? _suggestion;
   final Map<String, TextEditingController> _noteCtrls = {};
   String? _calcError;
@@ -311,7 +370,20 @@ class _SpecCardState extends State<_SpecCard> {
     _licencesCanoniques = canon;
 
     // Une seule formule → sélection directe.
-    if (_groupes.length == 1) _selectedIdx = 0;
+    if (_groupes.length == 1) {
+      _selectedIdx = 0;
+    } else if (_groupes.length > 1) {
+      // Plusieurs formules → on pré-remplit avec le 1er choix pour que la
+      // carte ne soit jamais vide, et on fait clignoter le champ.
+      if (_splitParAnnee || _splitParCandidature || _splitParLicVerif) {
+        _selectedIdx = 0;
+        if (_splitParLicVerif) _licVerifOpt = 0;
+        _pulse = true;
+      } else if (_licencesCanoniques.isNotEmpty) {
+        _applyLicence(_licencesCanoniques.first);
+        _pulse = true;
+      }
+    }
   }
 
   @override
@@ -354,20 +426,27 @@ class _SpecCardState extends State<_SpecCard> {
   }
 
   void _onPickLicenceAuto(String licenceAr) {
-    final res = engine.meilleurGroupePourLicence(licenceAr, _groupes);
     setState(() {
-      _resetCalc();
-      if (res.ambigu) {
-        _suggestion = 'Plusieurs formules se ressemblent : vérifie-les dans « Détails ».';
-        _selectedIdx = null;
-      } else if (res.groupe != null && res.score > 0) {
-        _suggestion = 'Formule choisie automatiquement (à vérifier dans « Détails »).';
-        _selectedIdx = _groupes.indexOf(res.groupe!);
-      } else {
-        _suggestion = 'Aucune correspondance fiable : vérifie les formules dans « Détails ».';
-        _selectedIdx = null;
-      }
+      _pulse = false;
+      _applyLicence(licenceAr);
     });
+  }
+
+  /// Choisit la formule correspondant à la licence (sans setState).
+  void _applyLicence(String licenceAr) {
+    _pickedLicence = licenceAr;
+    _resetCalc();
+    final res = engine.meilleurGroupePourLicence(licenceAr, _groupes);
+    if (res.ambigu) {
+      _suggestion = 'Plusieurs formules se ressemblent : vérifie-les dans « Seuils et autres formules ».';
+      _selectedIdx = null;
+    } else if (res.groupe != null && res.score > 0) {
+      _suggestion = null;
+      _selectedIdx = _groupes.indexOf(res.groupe!);
+    } else {
+      _suggestion = 'Aucune correspondance fiable : vérifie les formules dans « Seuils et autres formules ».';
+      _selectedIdx = null;
+    }
   }
 
   void _resetCalc() {
@@ -435,63 +514,57 @@ class _SpecCardState extends State<_SpecCard> {
 
   @override
   Widget build(BuildContext context) {
-    final code = _codes.isEmpty ? '—' : _codes.join(' / ');
+    final code = _codes.isEmpty ? '' : _codes.join(' / ');
     final nom = (widget.spec['nom'] ?? '').toString();
+    final (Color bandBg, Color accent) = widget.tint;
 
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── En-tête cliquable : code + nom + chevron ──
-          InkWell(
-            onTap: widget.onToggle,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-              child: Row(children: [
-                Expanded(
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // ── Bandeau teinté : code + nom ──
+                Container(
+                  color: bandBg,
+                  padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(code,
-                          style: const TextStyle(fontSize: 11.5, color: _kMuted)),
-                      const SizedBox(height: 2),
+                      if (code.isNotEmpty)
+                        Text(code,
+                            style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: accent)),
                       Text(nom,
                           style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 16.5,
                               height: 1.3,
                               fontWeight: FontWeight.w700,
                               color: AppColors.ink)),
                     ],
                   ),
                 ),
-                AnimatedRotation(
-                  turns: widget.expanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.keyboard_arrow_down_rounded,
-                      size: 24, color: _kHint),
+                // ── Contenu (toujours ouvert) ──
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
+                  child: _content(),
                 ),
-              ]),
+              ],
             ),
-          ),
-
-          // ── Contenu (ouvert / fermé en douceur) ──
-          AnimatedSize(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            alignment: Alignment.topCenter,
-            child: widget.expanded
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: _content(),
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
+            // ── Liseré à gauche, couleur de la carte ──
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(width: 4, color: accent),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -502,33 +575,70 @@ class _SpecCardState extends State<_SpecCard> {
     final vars = ((formule?['variables']) as List?)?.cast<Map<String, dynamic>>() ?? [];
     final texte = formule?['texte']?.toString();
 
+    Widget label(String t) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(t, style: const TextStyle(fontSize: 12, color: _kMuted)),
+        );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 1, thickness: 1, color: _kLine),
-        const SizedBox(height: 12),
+        // Licences acceptées par cette spécialité (toujours visibles)
+        if (_licencesCanoniques.isNotEmpty) ...[
+          label('Licences acceptées'),
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final l in _licencesCanoniques)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                        color: _kFieldBg, borderRadius: BorderRadius.circular(8)),
+                    child: Text(l,
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(fontSize: 13, color: _kSoftText)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
 
-        // Choix éventuel (année / type / licence)
+        // Choix éventuel (année / type / licence), pré-rempli + clignotant
         ..._selector(),
 
-        if (g != null && vars.isEmpty)
-          _softNote(
-            (texte == null || texte.isEmpty)
-                ? 'Formule non disponible${g['remarque'] != null ? ' — ${g['remarque']}' : ''}.'
-                : 'Pas de notes à saisir pour cette formule (voir « Détails »).',
+        // Formule
+        if (g != null) ...[
+          label('Formule'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F8FB),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              (texte != null && texte.isNotEmpty)
+                  ? texte
+                  : 'Formule non disponible${g['remarque'] != null ? ' — ${g['remarque']}' : ''}.',
+              style: const TextStyle(fontSize: 13.5, height: 1.55, color: _kSoftText),
+            ),
           ),
+          const SizedBox(height: 12),
+        ],
 
         // Notes
         if (vars.isNotEmpty) ...[
-          const Text('Tes notes sur 20',
-              style: TextStyle(fontSize: 12.5, color: _kMuted)),
-          const SizedBox(height: 4),
+          label('Tes notes sur 20'),
           for (final v in vars) _noteRow(v),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: Material(
-              color: _kCoral,
+              color: _kNavy,
               borderRadius: BorderRadius.circular(12),
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
@@ -536,7 +646,7 @@ class _SpecCardState extends State<_SpecCard> {
                 child: const Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Center(
-                    child: Text('Calculer mon score',
+                    child: Text('Calculer',
                         style: TextStyle(
                             color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
                   ),
@@ -556,19 +666,17 @@ class _SpecCardState extends State<_SpecCard> {
           ],
         ],
 
-        // Détails repliés
-        const SizedBox(height: 12),
+        // Licences et seuils (repliés)
+        const SizedBox(height: 8),
         InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () => setState(() => _showDetails = !_showDetails),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: _kMuted),
-              const SizedBox(width: 6),
               const Expanded(
-                child: Text('Détails : formule, licences, seuils',
-                    style: TextStyle(fontSize: 13, color: _kSoftText)),
+                child: Text('Seuils et autres formules',
+                    style: TextStyle(fontSize: 13, color: _kMuted)),
               ),
               AnimatedRotation(
                 turns: _showDetails ? 0.5 : 0,
@@ -598,7 +706,9 @@ class _SpecCardState extends State<_SpecCard> {
     if (_splitParAnnee || _splitParCandidature) {
       return [
         label(_splitParAnnee ? "Année d'accès visée" : 'Type de candidature'),
-        DropdownButtonFormField<int>(
+        _Pulse(
+          active: _pulse,
+          child: DropdownButtonFormField<int>(
           value: _selectedIdx,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down_rounded, color: _kMuted),
@@ -616,10 +726,12 @@ class _SpecCardState extends State<_SpecCard> {
               ),
           ],
           onChanged: (v) => setState(() {
+            _pulse = false;
             _selectedIdx = v;
             _resetCalc();
           }),
-        ),
+        )),
+        _changeHint(),
         const SizedBox(height: 14),
       ];
     }
@@ -635,26 +747,33 @@ class _SpecCardState extends State<_SpecCard> {
       }
       return [
         label('Ta licence exacte'),
-        DropdownButtonFormField<int>(
-          value: _selectedIdx,
+        _Pulse(
+          active: _pulse,
+          // Valeur = index de l'OPTION (une formule peut avoir plusieurs
+          // licences : des valeurs uniques évitent l'erreur du Dropdown).
+          child: DropdownButtonFormField<int>(
+          value: _licVerifOpt,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down_rounded, color: _kMuted),
           style: const TextStyle(fontSize: 14.5, color: AppColors.ink),
           decoration: _fieldDecoration(),
           hint: const Text('Choisir', style: TextStyle(fontSize: 14, color: _kHint)),
           items: [
-            for (final o in options)
+            for (int i = 0; i < options.length; i++)
               DropdownMenuItem(
-                value: o.value,
-                child: Text(o.key,
+                value: i,
+                child: Text(options[i].key,
                     textDirection: TextDirection.rtl, overflow: TextOverflow.ellipsis),
               ),
           ],
           onChanged: (v) => setState(() {
-            _selectedIdx = v;
+            _pulse = false;
+            _licVerifOpt = v;
+            _selectedIdx = v == null ? null : options[v].value;
             _resetCalc();
           }),
-        ),
+        )),
+        _changeHint(),
         const SizedBox(height: 14),
       ];
     }
@@ -662,7 +781,10 @@ class _SpecCardState extends State<_SpecCard> {
     if (_plusieurs && _licencesCanoniques.isNotEmpty) {
       return [
         label('Ta licence exacte'),
-        DropdownButtonFormField<String>(
+        _Pulse(
+          active: _pulse,
+          child: DropdownButtonFormField<String>(
+          value: _pickedLicence,
           isExpanded: true,
           icon: const Icon(Icons.keyboard_arrow_down_rounded, color: _kMuted),
           style: const TextStyle(fontSize: 14.5, color: AppColors.ink),
@@ -679,7 +801,8 @@ class _SpecCardState extends State<_SpecCard> {
           onChanged: (v) {
             if (v != null) _onPickLicenceAuto(v);
           },
-        ),
+        )),
+        _changeHint(),
         if (_suggestion != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -691,6 +814,21 @@ class _SpecCardState extends State<_SpecCard> {
     }
 
     return const [];
+  }
+
+  /// Petite aide sous le champ pré-rempli (visible tant qu'il clignote).
+  Widget _changeHint() {
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      alignment: Alignment.topLeft,
+      child: _pulse
+          ? const Padding(
+              padding: EdgeInsets.only(top: 6, left: 2),
+              child: Text('Choisi par défaut · touche pour changer',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.blue)),
+            )
+          : const SizedBox(width: double.infinity),
+    );
   }
 
   /// Ligne de note : matière à gauche, champ (0 → 20) à droite.
@@ -812,7 +950,6 @@ class _SpecCardState extends State<_SpecCard> {
 
   /// Contenu de « Détails » : formule, Score E, licences, seuils, autres formules.
   Widget _details(Map<String, dynamic>? g) {
-    final texte = (g?['formule']?['texte'])?.toString();
     final s26 = _s2026, s25 = _s2025;
 
     Widget title(String t) => Padding(
@@ -827,34 +964,9 @@ class _SpecCardState extends State<_SpecCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (texte != null && texte.isNotEmpty) ...[
-          title('Formule'),
-          plain(texte),
-        ],
         if (_scoreE != null) ...[
           title('Score E calculé'),
           plain(_fr(_scoreE!)),
-        ],
-        if (_licencesCanoniques.isNotEmpty) ...[
-          title('Licences acceptées'),
-          Directionality(
-            textDirection: TextDirection.rtl,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final l in _licencesCanoniques)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                        color: _kFieldBg, borderRadius: BorderRadius.circular(8)),
-                    child: Text(l,
-                        textDirection: TextDirection.rtl,
-                        style: const TextStyle(fontSize: 12.5, color: _kSoftText)),
-                  ),
-              ],
-            ),
-          ),
         ],
         if (s26 != null || s25 != null) ...[
           title('Seuils d\'admission'),
@@ -878,14 +990,6 @@ class _SpecCardState extends State<_SpecCard> {
     );
   }
 
-  Widget _softNote(String t) => Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(bottom: 4),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-            color: _kFieldBg, borderRadius: BorderRadius.circular(10)),
-        child: Text(t, style: const TextStyle(fontSize: 13, color: _kSoftText)),
-      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -927,5 +1031,88 @@ class _MoyenneFormatter extends TextInputFormatter {
     final v = double.tryParse(text.replaceAll(',', '.'));
     if (v != null && v > max) return oldValue;
     return newValue;
+  }
+}
+
+
+
+// ─────────────────────────────────────────────────────────────────────────
+//  CLIGNOTEMENT DU CHAMP PRÉ-REMPLI
+// ─────────────────────────────────────────────────────────────────────────
+
+/// Fait « respirer » un contour bleu autour de [child] tant que [active]
+/// est vrai, pendant au plus [_maxDuration], pour signaler que le choix
+/// pré-rempli peut être changé. S'arrête dès que l'utilisateur choisit.
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.active, required this.child});
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  static const Duration _maxDuration = Duration(seconds: 6);
+
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 750),
+  );
+  Timer? _stopTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _start();
+  }
+
+  void _start() {
+    _c.repeat(reverse: true);
+    _stopTimer?.cancel();
+    _stopTimer = Timer(_maxDuration, _stop);
+  }
+
+  void _stop() {
+    _stopTimer?.cancel();
+    if (!mounted) return;
+    _c.animateTo(0, duration: const Duration(milliseconds: 200));
+  }
+
+  @override
+  void didUpdateWidget(covariant _Pulse old) {
+    super.didUpdateWidget(old);
+    if (old.active && !widget.active) _stop();
+    if (!old.active && widget.active) _start();
+  }
+
+  @override
+  void dispose() {
+    _stopTimer?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_c.value);
+        return Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.blue.withOpacity(0.15 + 0.7 * t),
+              width: 1.5,
+            ),
+            color: AppColors.blue.withOpacity(0.06 * t),
+          ),
+          child: child,
+        );
+      },
+      child: widget.child,
+    );
   }
 }

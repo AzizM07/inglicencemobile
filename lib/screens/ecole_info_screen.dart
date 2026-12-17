@@ -11,11 +11,14 @@
 // aucun rechargement réseau ici. Champs attendus (cf. dataset `data`) :
 //   id, sigle, nom, adresse, contact, total_places_annee1,
 //   filieres[] : { code, nom, places, licences_acceptees[] }
+//
+// PUB : bannière FIXE en bas (AnchoredBannerAd), visible pendant le scroll.
 
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
+import '../widgets/anchored_banner_ad.dart';
 import 'ecole_detail_screen.dart';
 import 'score_e_screen.dart' show LicenceChip;
 
@@ -45,6 +48,8 @@ class EcoleInfoScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
+      // Pub fixe en bas : ne bouge pas pendant le scroll.
+      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: Column(
           children: [

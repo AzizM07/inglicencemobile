@@ -2,7 +2,6 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
@@ -11,12 +10,35 @@ import 'screens/home_screen.dart';
 import 'screens/score_a_screen.dart';
 import 'screens/score_e_screen.dart';
 import 'services/ad_service.dart';
+import 'widgets/anchored_banner_ad.dart';
 import 'services/notification_service.dart';
+import 'services/update_service.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/levelplay_test_screen.dart';
 import 'services/score_a_store.dart';
 import 'services/licence_store.dart';
 import 'package:flutter/services.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+
+// ─────────────────────────────────────────────────────────────────────────
+//  MODE TEST ADMOB  ⚠️ REMETTRE À false AVANT TOUTE RELEASE PLAY STORE
+// ─────────────────────────────────────────────────────────────────────────
+// true  -> ton téléphone est déclaré « appareil de test » AdMob
+//          + appui long sur la bulle corail de la barre du bas = ouverture
+//          de l'écran de TEST LEVELPLAY (bannière, interstitiel, récompensée,
+//          journal des événements).
+// false -> comportement normal de production (aucun accès à l'écran de test).
+const bool kAdsTestMode = true;
+
+/// IDs d'appareil de test (relevés dans le logcat :
+/// « Use RequestConfiguration.Builder().setTestDeviceIds(...) »).
+/// L'ID change selon l'installation (Play Store vs flutter run) : on garde
+/// les deux. Si le logcat affiche encore ce message avec un AUTRE ID,
+/// ajoute-le ici.
+const List<String> kAdsTestDeviceIds = [
+  '07E6E9323BEE41BC4286575C9F1E1022', // version Play Store
+  'AE0785F9369012E9868453E16BEB2CAF', // version locale (flutter run --release)
+];
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,7 +60,9 @@ Future<void> main() async {
 
   await ScoreAStore.init(); // recharge le Score A enregistré (session précédente)
   await LicenceStore.init(); // recharge la Licence enregistrée (affichée sur l'accueil)
-  await MobileAds.instance.initialize();
+  // META_LP_V2 : pubs Meta via Unity LevelPlay (AdMob supprimé).
+  // Init non bloquante : les pubs se chargent dès que le SDK est prêt.
+  LevelPlayService.instance.ensureInit();
 
   // Barre système Android (boutons / gestes) : l'app dessine dessous et elle
   // est transparente -> c'est notre barre de navigation blanche qui apparaît
@@ -91,6 +115,14 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
         }
       });
     }
+
+    // Mise à jour flexible (Android + iOS) : quelques secondes après
+    // l'ouverture, pour ne pas se superposer à la fenêtre de suivi (iOS)
+    // ni à l'onboarding.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future.delayed(const Duration(seconds: 4));
+      await UpdateService.check();
+    });
   }
 
   @override
@@ -99,6 +131,8 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
       // Permet à AdIncomingPill (« Pub dans 3 ») de s'afficher par-dessus
       // n'importe quel écran avant un interstitiel.
       navigatorKey: AdOverlay.navigatorKey,
+      // Permet à UpdateService d'afficher le bandeau « nouvelle version ».
+      scaffoldMessengerKey: UpdateService.messengerKey,
       title: 'Ing-Licence',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
@@ -186,13 +220,20 @@ class _RootShellState extends State<RootShell> {
           children: pages,
         ),
         // Barre de navigation « encoche + bulle » (voir _NotchNavBar plus bas).
-        bottomNavigationBar: _NotchNavBar(
-          index: _index,
-          onTap: _go,
-          items: const [
-            _NavItem(Icons.home_rounded, 'Accueil'),
-            _NavItem(Icons.calculate_rounded, 'Score A'),
-            _NavItem(Icons.school_rounded, 'Score E'),
+        // Bannière pub fixe (Meta) juste au-dessus de la barre d'onglets.
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AnchoredBannerAd(safeArea: false),
+            _NotchNavBar(
+              index: _index,
+              onTap: _go,
+              items: const [
+                _NavItem(Icons.home_rounded, 'Accueil'),
+                _NavItem(Icons.calculate_rounded, 'Score A'),
+                _NavItem(Icons.school_rounded, 'Score E'),
+              ],
+            ),
           ],
         ),
       ),
@@ -312,6 +353,14 @@ class _NotchNavBar extends StatelessWidget {
                     top: _NavGeom.top - _NavGeom.bubbleR,
                     child: GestureDetector(
                       onTap: () => onTap(index),
+                      // Mode test uniquement : appui long = écran de test LevelPlay.
+                      onLongPress: kAdsTestMode
+                          ? () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const LevelPlayTestScreen(),
+                                ),
+                              )
+                          : null,
                       child: Container(
                         width: _NavGeom.bubbleR * 2,
                         height: _NavGeom.bubbleR * 2,

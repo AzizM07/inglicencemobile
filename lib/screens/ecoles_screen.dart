@@ -19,7 +19,7 @@ import 'ecole_info_screen.dart';
 
 const int _kAdEvery = 5;
 const int _kMaxAds = 3;
-const double _kNativeAdHeight = 205;
+const double _kNativeAdHeight = 270;
 
 class EcolesScreen extends StatefulWidget {
   const EcolesScreen({super.key});
