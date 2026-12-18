@@ -206,7 +206,7 @@ class _RootShellState extends State<RootShell> {
     // Blog volontairement retiré de la version mobile.
     final pages = [
       HomeScreen(onNavigate: _go),
-      const ScoreAScreen(),
+      ScoreAScreen(active: _index == 1),
       const ScoreEScreen(),
     ];
 
@@ -233,7 +233,11 @@ class _RootShellState extends State<RootShell> {
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const AnchoredBannerAd(safeArea: false),
+            Visibility(
+              visible: _index != 1, // Score A a sa propre bannière collée en haut
+              maintainState: true,
+              child: const AnchoredBannerAd(safeArea: false),
+            ),
             _NotchNavBar(
               index: _index,
               onTap: _go,

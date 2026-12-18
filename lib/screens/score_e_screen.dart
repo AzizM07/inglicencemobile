@@ -117,7 +117,7 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
   Future<void> _refresh() async {
     final data = await _load();
     if (!mounted) return;
-    setState(() => _future = Future.value(data));
+    setState(() { _future = Future.value(data); });
   }
 
   /// Ouvre la liste des licences et enregistre le choix (header + bouton).

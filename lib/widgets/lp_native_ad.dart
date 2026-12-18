@@ -1,9 +1,17 @@
-// lp_native_ad.dart — Pub native Meta (via Unity LevelPlay), PRÉCHARGÉE.
+// lp_native_ad.dart — Pub native Meta (via Unity LevelPlay).
 //
-// Une case = une pub prise dans la réserve (NativePreloader) : si elle est
-// déjà chargée, elle s'affiche tout de suite. Sinon : cadre gris le temps du
-// chargement, et le bloc se referme si aucune pub n'arrive (10 s).
-// wantKeepAlive : la pub n'est ni rechargée ni détruite au scroll.
+// NATIVE_COLLAPSE_V1
+// NATIVE_COLLAPSE_V2 : le délai de 30 s démarre APRÈS l'init LevelPlay
+// (sur données mobiles l'init peut prendre 60 s : la pub arrive quand même).
+//
+// • AUCUN espace réservé tant que la pub n'est pas chargée : la vue LevelPlay
+//   existe déjà (obligatoire, LevelPlay ne charge pas sans vue) mais elle est
+//   repliée à 0 px. Dès que la pub arrive, le bloc s'ouvre en douceur.
+// • Si rien n'arrive 30 s après l'init : le bloc reste fermé (l'utilisateur ne voit rien).
+// • wantKeepAlive : la pub n'est ni rechargée ni détruite au scroll ni quand
+//   on change d'onglet (les 3 onglets sont dans un IndexedStack → leurs pubs
+//   chargent en parallèle dès l'ouverture de l'app).
+// • Logs [ADS-T] lus par scripts/measure-ads.ps1.
 //
 // Réglage du placement : AdIds.nativePlacement (services/ad_service.dart).
 
@@ -25,7 +33,7 @@ class LpNativeAdView extends StatefulWidget {
     this.topSpacing = 0,
   });
 
-  /// Hauteur du bloc (MEDIUM ≈ 270, SMALL ≈ 120).
+  /// Hauteur du bloc une fois ouvert (MEDIUM ≈ 270, SMALL ≈ 120).
   final double height;
   final LevelPlayTemplateType template;
   final double radius;
@@ -39,16 +47,18 @@ class LpNativeAdView extends StatefulWidget {
 
 class _LpNativeAdViewState extends State<LpNativeAdView>
     with AutomaticKeepAliveClientMixin {
+  static const Duration _giveUp = Duration(seconds: 30);
+
   PooledNativeAd? _entry;
   bool _loaded = false;
   bool _failed = false;
-  bool _preloaded = false; // la pub était déjà chargée avant la vue
-  bool _retried = false;
   Timer? _timeout;
-  final AdWatchdog _watchdog = AdWatchdog();
+  final DateTime _openedAt = DateTime.now();
 
   @override
   bool get wantKeepAlive => true;
+
+  int get _ms => DateTime.now().difference(_openedAt).inMilliseconds;
 
   @override
   void initState() {
@@ -57,34 +67,38 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
       _failed = true;
       return;
     }
-    _timeout = Timer(const Duration(seconds: 10), () {
-      if (mounted && !_loaded) setState(() => _failed = true);
-    });
+    // Pas de délai pendant l'init : tant que LevelPlay n'est pas prêt, le bloc
+    // reste simplement fermé (0 px), sans abandonner.
     LevelPlayService.instance.ensureInit().then((ok) {
       if (!mounted) return;
       if (!ok) {
+        debugPrint('[ADS-T] init LevelPlay échouée après $_ms ms (bloc resté fermé)');
         setState(() => _failed = true);
         return;
       }
-      _attach();
-    });
-  }
-
-  void _attach() {
-    final e = NativePreloader.instance.take(placement: AdIds.nativePlacement);
-    e.onChange = () => _onEntry(e);
-    _preloaded = e.loaded;
-    setState(() {
-      _entry = e;
-      _loaded = e.loaded;
-      _failed = e.failed;
+      debugPrint('[ADS-T] bloc ouvert → SDK prêt : $_ms ms');
+      _timeout = Timer(_giveUp, () {
+        if (mounted && !_loaded) {
+          debugPrint('[ADS-T] ⏱ abandon : aucune pub ${_giveUp.inSeconds} s après l\'init (bloc resté fermé)');
+          setState(() => _failed = true);
+        }
+      });
+      final e = NativePreloader.instance.take(placement: AdIds.nativePlacement);
+      e.onChange = () => _onEntry(e);
+      setState(() {
+        _entry = e;
+        _loaded = e.loaded;
+        _failed = e.failed;
+      });
     });
   }
 
   void _onEntry(PooledNativeAd e) {
     if (!mounted) return;
-    if (e.loaded) {
+    if (e.loaded && !_loaded) {
       logAdLoaded('Natif');
+      debugPrint('[ADS-T] bloc ouvert → pub chargée : $_ms ms');
+      _timeout?.cancel();
       setState(() => _loaded = true);
     } else if (e.failed) {
       logAdError('Natif', e.error ?? 'échec');
@@ -93,31 +107,12 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
   }
 
   void _onViewCreated() {
-    final e = _entry;
-    if (e == null) return;
-    e.start(); // sans effet si déjà lancée par le préchargement
-    if (_preloaded && !_retried) {
-      // Sécurité : pub préchargée restée 6 s visible sans impression → pub neuve.
-      _watchdog.watch(() => context, e, () {
-        if (!mounted || _retried) return;
-        _retried = true;
-        final fresh = NativePreloader.instance
-            .create(start: false, placement: AdIds.nativePlacement);
-        e.destroy();
-        fresh.onChange = () => _onEntry(fresh);
-        setState(() {
-          _entry = fresh;
-          _loaded = false;
-          _preloaded = false;
-        });
-      });
-    }
+    _entry?.start(); // lance loadAd() maintenant que la vue existe
   }
 
   @override
   void dispose() {
     _timeout?.cancel();
-    _watchdog.cancel();
     _entry?.destroy();
     super.dispose();
   }
@@ -126,37 +121,49 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
   Widget build(BuildContext context) {
     super.build(context); // requis par AutomaticKeepAliveClientMixin
 
-    if (_failed) return const SizedBox.shrink();
-
     final e = _entry;
-    return Padding(
+    if (_failed || e == null) return const SizedBox.shrink();
+
+    // La vue garde sa VRAIE taille (sinon LevelPlay ne charge pas), mais elle
+    // est repliée par Align(heightFactor) tant que la pub n'est pas là.
+    final Widget ad = Padding(
       padding: EdgeInsets.only(top: widget.topSpacing),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(widget.radius),
-        child: SizedBox(
-          height: widget.height,
-          width: double.infinity,
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final double w = c.maxWidth.isFinite ? c.maxWidth : 320;
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (e != null)
-                    LevelPlayNativeAdView(
-                      key: ObjectKey(e),
-                      nativeAd: e.ad,
-                      templateType: widget.template,
-                      width: w,
-                      height: widget.height,
-                      onPlatformViewCreated: _onViewCreated,
-                    ),
-                  // Cadre clair tant que la pub n'est pas chargée.
-                  if (!_loaded) const ColoredBox(color: Color(0xFFF1F3FA)),
-                ],
-              );
-            },
+        child: ColoredBox(
+          color: Colors.white,
+          child: SizedBox(
+            height: widget.height,
+            width: double.infinity,
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final double w = c.maxWidth.isFinite ? c.maxWidth : 320;
+                return LevelPlayNativeAdView(
+                  key: ObjectKey(e),
+                  nativeAd: e.ad,
+                  templateType: widget.template,
+                  width: w,
+                  height: widget.height,
+                  onPlatformViewCreated: _onViewCreated,
+                );
+              },
+            ),
           ),
+        ),
+      ),
+    );
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: _loaded ? 1 : 0),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      child: ad,
+      builder: (context, t, child) => ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          // 0.001 et pas 0 : la vue reste « dessinée » donc bien créée côté Android.
+          heightFactor: t < 0.001 ? 0.001 : t,
+          child: child,
         ),
       ),
     );

@@ -1,27 +1,23 @@
-// home_screen.dart — Accueil « v2 » (style de la proposition du design).
+// home_screen.dart — Accueil « Z1 · bas simple » (maquette validée le 18/12/2026).
 //
-// Structure :
-//   header (inchangé : Score A / Licence + confettis)
-//   ─ bloc bleu « Étape 1 sur 2 » (guide Score A → Score E)
-//   ─ 4 petites cartes : Les admis · Les écoles · Voir ma chance · Concours
-//   ─ UN natif compact « Sponsorisé » (Meta via LevelPlay)
-//   ─ (la bannière 320x50 est fixe en bas, posée par RootShell dans main.dart)
+// HOME_Z1_V1
 //
-// Tout est dans un scroll : aucun débordement sur petit écran.
+// Structure (tout défile, aucun débordement sur petit écran) :
+//   1. En-tête lavande + vague blanche : Score A en grand, licence, étapes.
+//   2. Deux grandes cartes : Score A (lavande) · Score E (pêche).
+//   3. Grande carte verte « Voir ma chance » (vidéo récompensée).
+//   4. Pub native : AUCUN espace tant qu'elle n'est pas chargée, puis le bloc
+//      s'ouvre en douceur (voir widgets/lp_native_ad.dart).
+//   5. « Explorer » : Les écoles · Les admis · Concours (liste blanche simple).
 //
-// INTERSTITIEL : « Les admis » et « Les écoles » comptent comme UNE action
+// INTERSTITIEL : « Les écoles » et « Les admis » comptent comme UNE action
 // chacune, au retour de l'écran (InterstitialAdService.registerAction).
-// La pub s'affiche toutes les 4 actions (voir ad_service.dart).
-//
 // RÉCOMPENSÉ : la carte « Voir ma chance » (vidéo courte Meta via LevelPlay).
 
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
-import '../theme/app_theme.dart';
-import '../widgets/app_background.dart';
-import '../widgets/app_header.dart';
 import '../widgets/lp_native_ad.dart';
 import '../services/ad_service.dart';
 import '../services/score_a_store.dart';
@@ -31,8 +27,31 @@ import 'admis_screen.dart';
 import 'ecoles_screen.dart';
 import 'chance_screen.dart';
 
-const Color _kCoral = Color(0xFFFF6B5B);
-const Color _kMuted = Color(0xFF8A90A8);
+// ── Palette de la maquette ───────────────────────────────────────────────
+const Color _kBg = Color(0xFFF8F9FD);
+const Color _kLav = Color(0xFF6F86FF); // en-tête + carte Score A
+const Color _kLavSoft = Color(0xFFE3E8FF);
+const Color _kPeach = Color(0xFFFFA38F); // carte Score E
+const Color _kPeachSoft = Color(0xFFFFF0EC);
+const Color _kMint = Color(0xFF3DBE8B); // carte Voir ma chance
+const Color _kMintDark = Color(0xFF2A9E72);
+const Color _kMintBar = Color(0xFF7FF0C3);
+const Color _kInk = Color(0xFF1E2340);
+const Color _kMuted = Color(0xFF6A7090);
+const Color _kLine = Color(0xFFF0F1F6);
+const Color _kChevron = Color(0xFFB4B9CC);
+
+TextStyle _u(double size, FontWeight w, Color c,
+        {double? height, double spacing = 0}) =>
+    GoogleFonts.urbanist(
+      fontSize: size,
+      fontWeight: w,
+      color: c,
+      height: height,
+      letterSpacing: spacing,
+    );
+
+String _fmt(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
 class HomeScreen extends StatelessWidget {
   /// [onNavigate] : 1 = Score A, 2 = Score E (index des onglets du RootShell)
@@ -43,90 +62,98 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double bottom = MediaQuery.paddingOf(context).bottom;
-    return AppBackground(
-      child: Column(
-        children: [
-          _header(context),
-          Expanded(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 14 + bottom),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _HeroCard(onNavigate: onNavigate),
-                      const SizedBox(height: 12),
-                      _tileRow(
-                        _MiniTile(
-                          icon: Icons.groups_rounded,
-                          tint: const Color(0xFFE0F2FE),
-                          title: 'Les admis',
-                          subtitle: 'Derniers admis',
-                          // Action comptée au RETOUR de l'écran : la pub
-                          // n'apparaît jamais pendant la navigation.
-                          onTap: () => Navigator.of(context)
-                              .push(MaterialPageRoute(
-                                  builder: (_) => const AdmisScreen()))
-                              .then((_) =>
-                                  InterstitialAdService.registerAction()),
-                        ),
-                        _MiniTile(
-                          icon: Icons.account_balance_rounded,
-                          tint: const Color(0xFFDCFCE7),
-                          title: 'Les écoles',
-                          subtitle: 'Fiches et formules',
-                          onTap: () => Navigator.of(context)
-                              .push(MaterialPageRoute(
-                                  builder: (_) => const EcolesScreen()))
-                              .then((_) =>
-                                  InterstitialAdService.registerAction()),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _tileRow(
-                        const _RewardedTile(),
-                        _MiniTile(
-                          icon: Icons.emoji_events_rounded,
-                          tint: const Color(0xFFF1F5F9),
-                          title: 'Concours',
-                          subtitle: 'Bientôt',
-                          badge: const _SmallBadge(
-                              label: 'bientôt', color: _kMuted),
-                          onTap: () => _showSoon(context),
-                        ),
-                      ),
-                      // ▼ Natif compact « Sponsorisé » (Meta). Se referme tout
-                      // seul si aucune pub n'est disponible.
-                      const LpNativeAdView(
-                        height: 120,
-                        template: LevelPlayTemplateType.SMALL,
-                        radius: 16,
-                        topSpacing: 12,
-                      ),
-                    ],
-                  ),
-                ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Icônes blanches sur l'en-tête lavande.
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: ColoredBox(
+        color: _kBg,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: 16 + bottom),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: ValueListenableBuilder<ScoreASnapshot?>(
+                valueListenable: ScoreAStore.current,
+                builder: (context, snap, _) {
+                  return ValueListenableBuilder<LicenceSnapshot?>(
+                    valueListenable: LicenceStore.current,
+                    builder: (context, lic, _) {
+                      final String? licLabel =
+                          (lic != null && lic.label.isNotEmpty) ? lic.label : null;
+                      final bool hasLic = licLabel != null;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _Header(scoreA: snap?.total, licence: licLabel),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  height: 136,
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Expanded(
+                                        child: _StepCard(
+                                          color: _kLav,
+                                          soft: _kLavSoft,
+                                          step: 'ÉTAPE 1',
+                                          title: 'Score A',
+                                          value: snap == null ? 'À calculer' : _fmt(snap.total),
+                                          foot: snap == null ? 'Commencer' : 'Calculé · Modifier',
+                                          onTap: () => onNavigate(1),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: _StepCard(
+                                          color: _kPeach,
+                                          soft: _kPeachSoft,
+                                          step: 'ÉTAPE 2',
+                                          title: 'Score E',
+                                          value: hasLic ? 'Mes écoles' : 'À calculer',
+                                          foot: hasLic ? 'Licence choisie · Modifier' : 'Choisis ta licence',
+                                          onTap: () => onNavigate(2),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                const _ChanceCard(),
+                                // ▼ Pub native : 0 px tant qu'elle n'est pas
+                                // chargée, puis le bloc s'ouvre (12 px au-dessus).
+                                const LpNativeAdView(
+                                  height: 120,
+                                  template: LevelPlayTemplateType.SMALL,
+                                  radius: 20,
+                                  topSpacing: 12,
+                                ),
+                                const SizedBox(height: 18),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                                  child: Text('Explorer', style: _u(13, FontWeight.w700, _kMuted)),
+                                ),
+                                _ExploreList(onSoon: () => _showSoon(context)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
               ),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  /// Deux cartes côte à côte, de même hauteur.
-  Widget _tileRow(Widget left, Widget right) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: left),
-          const SizedBox(width: 10),
-          Expanded(child: right),
-        ],
+        ),
       ),
     );
   }
@@ -136,43 +163,30 @@ class HomeScreen extends StatelessWidget {
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FD),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.lock_rounded,
-                    size: 26, color: AppColors.blue),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Concours indépendant',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
-                ),
-              ),
+              Text('Concours indépendant',
+                  textAlign: TextAlign.center,
+                  style: _u(19, FontWeight.w800, _kInk)),
               const SizedBox(height: 8),
-              const Text(
-                'Cette fonctionnalité arrive bientôt.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: AppColors.gray),
-              ),
+              Text('Cette partie arrive bientôt.',
+                  textAlign: TextAlign.center,
+                  style: _u(14, FontWeight.w500, _kMuted)),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _kLav,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
                   onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('OK'),
+                  child: Text('OK', style: _u(15, FontWeight.w800, Colors.white)),
                 ),
               ),
             ],
@@ -181,372 +195,263 @@ class HomeScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  // ── HEADER : logo + titre / Score A (gauche) · Licence (droite) ──────────
-  Widget _header(BuildContext context) {
-    final mq = MediaQuery.of(context);
-    // Échelle basée sur la hauteur d'écran (812 = iPhone standard).
-    final double refHeight = mq.orientation == Orientation.landscape ? 400 : 812;
-    final double scale = (mq.size.height / refHeight).clamp(0.62, 1.0);
+// ─────────────────────────────────────────────────────────────────────────
+//  EN-TÊTE LAVANDE + VAGUE
+// ─────────────────────────────────────────────────────────────────────────
+class _Header extends StatelessWidget {
+  const _Header({required this.scoreA, required this.licence});
 
-    return ValueListenableBuilder<ScoreASnapshot?>(
-      valueListenable: ScoreAStore.current,
-      builder: (context, snap, _) {
-        final double? scoreA = snap?.total;
-        final header = AppHeader(
-          // 0 / 0 = aucune hauteur minimale : le header épouse son contenu.
-          heightFactor: 0,
-          minHeight: 0,
-          radius: 40, // très arrondi (24 par défaut)
-          topPadding: 4, // juste sous la barre de statut (était 22)
-          bottomPadding: 18,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // Ligne 1 : logo + titre, centrés.
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Image.asset(
-                    'assets/images/logo2.png',
-                    height: 30 * scale,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                  SizedBox(width: 10 * scale),
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'Calculez votre score',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 24 * scale,
-                          height: 1.15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
+  final double? scoreA;
+  final String? licence;
+
+  @override
+  Widget build(BuildContext context) {
+    final double top = MediaQuery.paddingOf(context).top;
+    final now = DateTime.now();
+    final int session = now.month >= 9 ? now.year + 1 : now.year;
+    final int done = (scoreA != null ? 1 : 0) + (licence != null ? 1 : 0);
+
+    final String pill = licence != null
+        ? 'Licence : $licence'
+        : (scoreA != null ? 'Prochaine étape : choisis ta licence' : 'Commence par ton Score A');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ClipRect(
+          child: ColoredBox(
+            color: _kLav,
+            child: Stack(
+              children: [
+                // Cercles très légers (profondeur, sans charger).
+                Positioned(right: -60, top: -70, child: _ring(220, 28)),
+                Positioned(right: 70, top: 120 + top, child: _ring(90, 16)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(18, top + 14, 18, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text('IL', style: _u(14, FontWeight.w800, Colors.white)),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Ing-Licence', style: _u(17, FontWeight.w800, Colors.white, height: 1.1)),
+                                Text('Bienvenue', style: _u(12, FontWeight.w600, _kLavSoft)),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text('Session $session', style: _u(11, FontWeight.w700, Colors.white)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Ton Score A', style: _u(12, FontWeight.w700, _kLavSoft)),
+                                const SizedBox(height: 2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    scoreA == null ? '—' : _fmt(scoreA!),
+                                    style: _u(48, FontWeight.w800, Colors.white, height: 1, spacing: -1.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text.rich(TextSpan(children: [
+                                TextSpan(text: '$done', style: _u(24, FontWeight.w800, Colors.white)),
+                                TextSpan(text: ' / 3', style: _u(14, FontWeight.w700, _kLavSoft)),
+                              ])),
+                              Text('étapes faites', style: _u(11, FontWeight.w600, _kLavSoft)),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.18),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(pill,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _u(11.5, FontWeight.w700, Colors.white)),
                         ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 12 * scale),
-              // Ligne 2 : deux colonnes (Score A à gauche, Licence à droite),
-              // OU le sous-titre tant qu'aucune des deux valeurs n'existe.
-              // On écoute la licence en plus du score : le header se met à jour
-              // tout seul dès qu'une licence est choisie sur l'écran Score E.
-              ValueListenableBuilder<LicenceSnapshot?>(
-                valueListenable: LicenceStore.current,
-                builder: (context, lic, __) {
-                  if (scoreA == null && lic == null) {
-                    return _heroSubtitle(scale);
-                  }
-                  return _heroRow(scoreA, lic, scale);
-                },
-              ),
-            ],
-          ),
-        );
-
-        // Confettis rejoués automatiquement toutes les 5 s tant qu'un Score A
-        // existe. IgnorePointer (dans _HeaderConfetti) : ne bloque aucun toucher.
-        return Stack(
-          children: [
-            header,
-            if (scoreA != null) _HeaderConfetti(scoreA: scoreA),
-          ],
-        );
-      },
-    );
-  }
-
-  /// Deux colonnes du header :
-  ///  • GAUCHE  : « Votre Score A : » + le score en grand (l'un au-dessus
-  ///              de l'autre) ;
-  ///  • DROITE  : « Licence : » + la licence (RTL), sur 2 lignes max.
-  /// Un fin séparateur vertical sépare les deux.
-  Widget _heroRow(double? scoreA, LicenceSnapshot? lic, double scale) {
-    final String licLabel =
-        (lic != null && lic.label.isNotEmpty) ? lic.label : 'Non choisie';
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── Score A (gauche) ──
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Votre Score A :',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14 * scale,
-                    fontWeight: FontWeight.w500),
-              ),
-              SizedBox(height: 5 * scale),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  scoreA != null ? _fmt(scoreA) : '—',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 32 * scale,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: -1.5,
-                    height: 1.05,
+                      const SizedBox(height: 14),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: SizedBox(
+                          height: 7,
+                          child: Stack(
+                            children: [
+                              Container(color: Colors.white.withOpacity(0.25)),
+                              FractionallySizedBox(
+                                widthFactor: done == 0 ? 0.04 : done / 3,
+                                child: Container(color: _kMintBar),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-
-        // ── Séparateur vertical ──
-        Container(
-          width: 1,
-          height: 44 * scale,
-          margin: EdgeInsets.symmetric(horizontal: 12 * scale),
-          color: Colors.white.withOpacity(0.28),
-        ),
-
-        // ── Licence (droite) ──
-        Expanded(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Licence :',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14 * scale,
-                    fontWeight: FontWeight.w500),
-              ),
-              SizedBox(height: 7 * scale),
-              Text(
-                licLabel,
-                textAlign: TextAlign.center,
-                textDirection: TextDirection.rtl,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: (lic != null && lic.label.isNotEmpty)
-                      ? Colors.white
-                      : Colors.white70,
-                  fontSize: 16 * scale,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
+        SizedBox(
+          height: 26,
+          child: CustomPaint(painter: _WavePainter(_kLav)),
         ),
       ],
     );
   }
 
-  /// Sous-titre (affiché tant qu'aucun score NI licence n'est renseigné).
-  Widget _heroSubtitle(double scale) {
-    return Text(
-      'Score A, Score E et les 27 écoles d\'ingénieurs à votre portée.',
-      textAlign: TextAlign.center,
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: 14.5 * scale,
-        height: 1.4,
-        fontWeight: FontWeight.w500,
-      ),
-    );
-  }
-
-  /// Formate un nombre à la française (156.4 -> "156,40").
-  static String _fmt(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-//  CONFETTIS DU HEADER (rejoués en boucle toutes les 5 s)
-// ─────────────────────────────────────────────────────────────────────────
-
-/// Confettis rejoués en boucle toutes les 5 secondes tant qu'un Score A existe.
-/// L'asset Lottie est chargé UNE seule fois : on pilote la lecture via un
-/// AnimationController relancé par un Timer.periodic (pas de re-montage du
-/// widget, donc pas de flash). Timer et controller sont libérés au dispose.
-class _HeaderConfetti extends StatefulWidget {
-  const _HeaderConfetti({required this.scoreA});
-
-  final double scoreA;
-
-  @override
-  State<_HeaderConfetti> createState() => _HeaderConfettiState();
-}
-
-class _HeaderConfettiState extends State<_HeaderConfetti>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  Timer? _timer;
-
-  static const Duration _interval = Duration(seconds: 5); // ← rythme
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this);
-    _timer = Timer.periodic(_interval, (_) => _play());
-  }
-
-  /// Relance l'animation depuis le début.
-  void _play() {
-    if (!mounted) return;
-    _controller
-      ..reset()
-      ..forward();
-  }
-
-  @override
-  void didUpdateWidget(covariant _HeaderConfetti old) {
-    super.didUpdateWidget(old);
-    // Nouveau score calculé -> relance immédiate (sans attendre le prochain tick).
-    if (old.scoreA != widget.scoreA) _play();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: ClipRRect(
-          // Suit les coins arrondis du header (radius: 40).
-          borderRadius:
-              const BorderRadius.vertical(bottom: Radius.circular(40)),
-          child: Lottie.asset(
-            'assets/lottie/confetti.json',
-            controller: _controller,
-            fit: BoxFit.cover,
-            alignment: Alignment.topCenter,
-            onLoaded: (composition) {
-              // Cale la durée du controller sur celle de l'animation,
-              // puis joue une première fois immédiatement.
-              _controller.duration = composition.duration;
-              _controller.forward();
-            },
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
+  Widget _ring(double size, double width) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.08), width: width),
         ),
-      ),
-    );
-  }
+      );
 }
 
-
-// ─────────────────────────────────────────────────────────────────────────
-//  BRIQUES DE L'ACCUEIL V2
-// ─────────────────────────────────────────────────────────────────────────
-
-/// Bloc bleu qui guide : Score A puis Score E.
-class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.onNavigate});
-
-  final void Function(int tabIndex) onNavigate;
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.color);
+  final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<ScoreASnapshot?>(
-      valueListenable: ScoreAStore.current,
-      builder: (context, snap, _) {
-        final bool hasScoreA = snap != null;
-        final String step = hasScoreA ? 'Étape 2 sur 2' : 'Étape 1 sur 2';
-        final String title = hasScoreA
-            ? 'Ton Score A est prêt.\nCalcule maintenant ton Score E'
-            : 'Calcule ton Score A\npuis ton Score E';
-        return Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: AppColors.blue,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                step,
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  height: 1.2,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _HeroButton(
-                    label: hasScoreA ? 'Score E' : 'Commencer',
-                    filled: true,
-                    onTap: () => onNavigate(hasScoreA ? 2 : 1),
-                  ),
-                  _HeroButton(
-                    label: hasScoreA ? 'Score A' : 'Score E',
-                    filled: false,
-                    onTap: () => onNavigate(hasScoreA ? 1 : 2),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final k = size.height / 26;
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(w, 0)
+      ..lineTo(w, 8 * k)
+      ..cubicTo(w * 0.846, 30 * k, w * 0.667, 30 * k, w * 0.5, 16 * k)
+      ..cubicTo(w * 0.333, 2 * k, w * 0.154, 2 * k, 0, 22 * k)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
   }
+
+  @override
+  bool shouldRepaint(covariant _WavePainter old) => old.color != color;
 }
 
-class _HeroButton extends StatelessWidget {
-  const _HeroButton({
-    required this.label,
-    required this.filled,
+// ─────────────────────────────────────────────────────────────────────────
+//  CARTES SCORE A / SCORE E
+// ─────────────────────────────────────────────────────────────────────────
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.color,
+    required this.soft,
+    required this.step,
+    required this.title,
+    required this.value,
+    required this.foot,
     required this.onTap,
   });
 
-  final String label;
-  final bool filled;
+  final Color color;
+  final Color soft;
+  final String step;
+  final String title;
+  final String value;
+  final String foot;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: filled ? Colors.white : Colors.white.withOpacity(0.18),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: filled ? AppColors.blue : Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(color: color.withOpacity(0.30), blurRadius: 18, offset: const Offset(0, 8)),
+        ],
+      ),
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 13, 13, 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(step, style: _u(10, FontWeight.w800, soft, spacing: 1)),
+                    ),
+                    Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.25),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text('›', style: _u(17, FontWeight.w800, Colors.white, height: 1.05)),
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: _u(19, FontWeight.w800, Colors.white)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(value, style: _u(30, FontWeight.w800, Colors.white, height: 1.05, spacing: -0.8)),
+                    ),
+                  ],
+                ),
+                Text(foot,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _u(11.5, FontWeight.w700, soft)),
+              ],
             ),
           ),
         ),
@@ -555,137 +460,27 @@ class _HeroButton extends StatelessWidget {
   }
 }
 
-/// Petite pastille (« PUB vidéo », « bientôt »…).
-class _SmallBadge extends StatelessWidget {
-  const _SmallBadge({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-/// Petite carte : pastille d'icône colorée + titre + sous-titre.
-class _MiniTile extends StatelessWidget {
-  const _MiniTile({
-    required this.icon,
-    required this.tint,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.badge,
-  });
-
-  final IconData icon;
-  final Color tint;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Widget? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.line),
-      ),
-      child: InkWell(
-        customBorder: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: tint,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(icon, size: 19, color: AppColors.blue),
-                  ),
-                  if (badge != null) badge!,
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.gray,
-                  fontSize: 11.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ─────────────────────────────────────────────────────────────────────────
-//  RÉCOMPENSÉ — « Voir ma chance » (Meta via Unity LevelPlay)
+//  « VOIR MA CHANCE » — récompensé (Meta via Unity LevelPlay)
 // ─────────────────────────────────────────────────────────────────────────
-
-/// Opt-in : l'utilisateur choisit de regarder une vidéo pour ouvrir « Voir ma
-/// chance ». Aucune interruption. Précharge et recharge automatiquement.
-/// Le simulateur s'ouvre APRÈS la fermeture de la vidéo, et seulement si la
-/// récompense a été obtenue. Sans IDs de pub (ex. iOS pour l'instant), la
-/// carte ouvre directement le simulateur.
-class _RewardedTile extends StatefulWidget {
-  const _RewardedTile();
+//
+// Opt-in : l'utilisateur regarde une courte vidéo pour ouvrir « Voir ma
+// chance ». Précharge et recharge automatiquement. Le simulateur s'ouvre
+// APRÈS la fermeture de la vidéo, seulement si la récompense est obtenue.
+// Sans IDs de pub (ex. iOS), la carte ouvre directement le simulateur.
+class _ChanceCard extends StatefulWidget {
+  const _ChanceCard();
 
   @override
-  State<_RewardedTile> createState() => _RewardedTileState();
+  State<_ChanceCard> createState() => _ChanceCardState();
 }
 
-class _RewardedTileState extends State<_RewardedTile> {
+class _ChanceCardState extends State<_ChanceCard> {
   LevelPlayRewardedAd? _ad;
   bool _ready = false;
   bool _loading = false;
-  bool _failed = false; // dernier chargement échoué
-  bool _rewarded = false; // récompense obtenue pendant cette vidéo
+  bool _failed = false;
+  bool _rewarded = false;
   int _retries = 0;
   static const int _maxRetries = 3;
 
@@ -735,8 +530,6 @@ class _RewardedTileState extends State<_RewardedTile> {
     _ready = false;
     logAdError('Récompensé', error);
     if (mounted) setState(() => _failed = true);
-    // Réessaie quelques fois (échec réseau / pas de disponibilité au
-    // démarrage). L'accès reste bloqué tant qu'aucune pub n'a été vue.
     if (_retries < _maxRetries) {
       _retries++;
       Future.delayed(const Duration(seconds: 5), () {
@@ -747,13 +540,10 @@ class _RewardedTileState extends State<_RewardedTile> {
 
   void _openChance() {
     if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ChanceScreen()),
-    );
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChanceScreen()));
   }
 
   Future<void> _onTap() async {
-    // Pas d'IDs de pub sur cette plateforme : on ouvre directement.
     if (!AdIds.enabled) {
       _openChance();
       return;
@@ -768,30 +558,64 @@ class _RewardedTileState extends State<_RewardedTile> {
       }
       return;
     }
-    // Pas de pub prête : on NE débloque PAS. On (re)lance le chargement et on
-    // invite à réessayer.
     _load();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content:
-              Text('La vidéo n\'est pas encore prête, réessaie dans un instant.')),
+      const SnackBar(content: Text('La vidéo n\'est pas encore prête, réessaie dans un instant.')),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final String label =
-        _ready ? 'PUB vidéo' : (_failed ? 'Réessayer' : 'Chargement');
-    return _MiniTile(
-      icon: Icons.lock_open_rounded,
-      tint: const Color(0xFFFEF3C7),
-      title: 'Voir ma chance',
-      subtitle: 'Vidéo courte',
-      badge: _SmallBadge(
-        label: AdIds.enabled ? label : 'Gratuit',
-        color: (!AdIds.enabled || _ready) ? _kCoral : _kMuted,
+    final String button = !AdIds.enabled || _ready
+        ? 'Voir ›'
+        : (_failed ? 'Réessayer' : 'Chargement…');
+    final String sub = AdIds.enabled
+        ? 'Courte vidéo, puis ton classement école par école'
+        : 'Ton classement école par école';
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(color: _kMint.withOpacity(0.30), blurRadius: 18, offset: const Offset(0, 8)),
+        ],
       ),
-      onTap: _onTap,
+      child: Material(
+        color: _kMint,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: _onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('ÉTAPE 3 · PROCHAINE', style: _u(10, FontWeight.w800, const Color(0xFFE3FFF2), spacing: 1)),
+                      const SizedBox(height: 3),
+                      Text('Voir ma chance', style: _u(21, FontWeight.w800, Colors.white)),
+                      const SizedBox(height: 2),
+                      Text(sub, style: _u(12, FontWeight.w600, const Color(0xFFE3FFF2))),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(button, style: _u(13, FontWeight.w800, _kMintDark)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -819,12 +643,10 @@ class _RewardedListener with LevelPlayRewardedAdListener {
   void onAdDisplayed(LevelPlayAdInfo adInfo) {}
 
   @override
-  void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) =>
-      onClosed();
+  void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) => onClosed();
 
   @override
-  void onAdRewarded(LevelPlayReward reward, LevelPlayAdInfo adInfo) =>
-      onRewarded();
+  void onAdRewarded(LevelPlayReward reward, LevelPlayAdInfo adInfo) => onRewarded();
 
   @override
   void onAdClicked(LevelPlayAdInfo adInfo) {}
@@ -834,4 +656,110 @@ class _RewardedListener with LevelPlayRewardedAdListener {
 
   @override
   void onAdInfoChanged(LevelPlayAdInfo adInfo) {}
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  EXPLORER — liste blanche simple
+// ─────────────────────────────────────────────────────────────────────────
+class _ExploreList extends StatelessWidget {
+  const _ExploreList({required this.onSoon});
+
+  final VoidCallback onSoon;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(Widget screen) {
+      // Action comptée au RETOUR : la pub n'apparaît jamais pendant la navigation.
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => screen))
+          .then((_) => InterstitialAdService.registerAction());
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0D1E2340), blurRadius: 12, offset: Offset(0, 2)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: Material(
+          color: Colors.white,
+          child: Column(
+            children: [
+              _ExploreRow(
+                title: 'Les écoles',
+                subtitle: 'Seuils, villes et spécialités',
+                trailing: '27',
+                onTap: () => open(const EcolesScreen()),
+              ),
+              const Divider(height: 1, thickness: 1, color: _kLine),
+              _ExploreRow(
+                title: 'Les admis',
+                subtitle: 'Listes officielles',
+                onTap: () => open(const AdmisScreen()),
+              ),
+              const Divider(height: 1, thickness: 1, color: _kLine),
+              _ExploreRow(
+                title: 'Concours indépendant',
+                subtitle: 'Bientôt disponible',
+                dimmed: true,
+                onTap: onSoon,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExploreRow extends StatelessWidget {
+  const _ExploreRow({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+    this.dimmed = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? trailing;
+  final bool dimmed;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Opacity(
+        opacity: dimmed ? 0.5 : 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: _u(16, FontWeight.w700, _kInk)),
+                    const SizedBox(height: 2),
+                    Text(subtitle, style: _u(13, FontWeight.w500, _kMuted)),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                Text(trailing!, style: _u(13, FontWeight.w700, _kMuted)),
+                const SizedBox(width: 8),
+              ],
+              if (!dimmed) Text('›', style: _u(22, FontWeight.w600, _kChevron, height: 1)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

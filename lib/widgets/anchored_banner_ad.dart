@@ -57,10 +57,6 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
         return;
       }
       setState(() => _ready = true);
-      // Le widget doit exister avant de charger : on charge après la frame.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _key.currentState?.loadAd();
-      });
     });
   }
 
@@ -105,6 +101,7 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
                 adSize: LevelPlayAdSize.BANNER,
                 listener: _listener,
                 placementName: 'DefaultBanner',
+                onPlatformViewCreated: () => _key.currentState?.loadAd(),
               ),
             ),
           ),

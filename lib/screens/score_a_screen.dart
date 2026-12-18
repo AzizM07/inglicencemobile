@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
+import '../widgets/sticky_banner_ad.dart';
 import '../logic/score_a.dart';
 import '../services/score_a_store.dart';
 import '../services/ad_service.dart';
-import '../widgets/lp_native_ad.dart';
 
 // PUBS :
 //  • bannière 320x50 SOUS LE HEADER (TopBannerAd), à la place du texte
@@ -26,9 +26,14 @@ import '../widgets/lp_native_ad.dart';
 const Color _kFieldBg = Color(0xFFF3F5FC);
 const Color _kLabel = Color(0xFF8A90A8);
 const Color _kHint = Color(0xFFB4BAD0);
+const Color _kHome = Color(0xFF6F86FF); // bleu de l'accueil
+const Color _kHomeText = Color(0xFF5A72F2); // même bleu, un peu plus foncé pour le texte
 
 class ScoreAScreen extends StatefulWidget {
-  const ScoreAScreen({super.key});
+  const ScoreAScreen({super.key, this.active = true});
+
+  /// false tant que l'onglet n'a jamais été ouvert (la bannière ne démarre pas avant).
+  final bool active;
   @override
   State<ScoreAScreen> createState() => _ScoreAScreenState();
 }
@@ -112,7 +117,9 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
             ),
             eyebrow: 'Concours spécifiques · 1ère étape',
             title: 'Calculer le Score A',
+            color: _kHome,
           ),
+          StickyBannerAd(active: widget.active),
           // Pas de SafeArea : la liste va jusqu'en bas de l'écran et son
           // padding bas (qui inclut la hauteur de la navbar grâce à
           // extendBody) évite que le contenu soit caché par la barre.
@@ -184,10 +191,6 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
                 if (_result != null) ...[
                   const SizedBox(height: 22),
                   _ResultCard(res: _result!),
-                  // --- Natif juste sous le résultat : moment de valeur,
-                  // 100% de visibilité, et il ne s'affiche que si l'ad
-                  // est bien chargée (sinon rien, écran propre). ---
-                  const LpNativeAdView(height: 290, topSpacing: 18),
                 ],
               ],
             ),
@@ -246,7 +249,7 @@ InputDecoration _fieldDecoration({String? hint}) {
     fillColor: _kFieldBg,
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     enabledBorder: border(Colors.transparent),
-    focusedBorder: border(AppColors.blue, 1.5),
+    focusedBorder: border(_kHome, 1.5),
     border: border(Colors.transparent),
   );
 }
@@ -298,7 +301,7 @@ class _Section extends StatelessWidget {
               width: 3,
               height: 15,
               decoration: BoxDecoration(
-                color: AppColors.blue,
+                color: _kHome,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -376,7 +379,7 @@ class _CalcButton extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: Material(
-        color: AppColors.blue,
+        color: _kHome,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
@@ -407,11 +410,11 @@ class _ResultCard extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg),
-            border: Border.all(color: const Color(0xFFDBE2FB)),
+            border: Border.all(color: const Color(0xFFD9E0FF)),
             gradient: const LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Color(0xFFEEF2FD), Color(0xFFE7EBFD)],
+              colors: [Color(0xFFF0F3FF), Color(0xFFE6EBFF)],
             ),
           ),
           // FIX overflow : le libellé prend l'espace restant (Expanded) et se
@@ -429,7 +432,7 @@ class _ResultCard extends StatelessWidget {
                             fontSize: 11,
                             letterSpacing: 1.4,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.blue)),
+                            color: _kHomeText)),
                     const SizedBox(height: 6),
                     const Text('Critères MESRS · base 100',
                         style: TextStyle(fontSize: 12, color: AppColors.graySoft)),

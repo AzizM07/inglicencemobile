@@ -27,7 +27,12 @@ import 'package:flutter/widgets.dart';
 import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 
 /// true = préchargement ; false = ancien comportement.
-const bool kNativePreload = true;
+const bool kNativePreload = false;
+
+/// ADS_TIMING : instant de référence (lancement de l'app) et chronomètre.
+final DateTime kAdsT0 = DateTime.now();
+int adMsSince(DateTime? t) =>
+    t == null ? -1 : DateTime.now().difference(t).inMilliseconds;
 
 /// Une pub native + son état.
 class PooledNativeAd {
@@ -40,6 +45,7 @@ class PooledNativeAd {
   bool loaded = false;
   bool failed = false;
   bool impressed = false;
+  DateTime? startedAt; // ADS_TIMING : instant du loadAd()
   String? error;
   final DateTime created = DateTime.now();
 
@@ -55,6 +61,7 @@ class PooledNativeAd {
   void start() {
     if (loadStarted || _destroyed) return;
     loadStarted = true;
+    startedAt = DateTime.now();
     try {
       ad.loadAd();
     } catch (e) {
@@ -83,6 +90,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
     e.loaded = true;
     e._pool._failures = 0;
     debugPrint('[ADS] ✅ Natif chargé (préchargement)');
+    debugPrint('[ADS-T] natif chargé : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
     e.onChange?.call();
   }
 
@@ -91,6 +99,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
     e.failed = true;
     e.error = error.toString();
     debugPrint('[ADS] ❌ Natif échec : ${e.error}');
+    debugPrint('[ADS-T] natif échec : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
     e._pool._onFailure();
     e.onChange?.call();
   }
@@ -102,6 +111,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
   void onAdImpression(LevelPlayNativeAd nativeAd, AdInfo adInfo) {
     e.impressed = true;
     debugPrint('[ADS] 👁 Natif affiché (impression)');
+    debugPrint('[ADS-T] natif affiché : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
   }
 }
 
@@ -125,6 +135,7 @@ class NativePreloader {
   void configure({String? placement, required Future<bool> Function() ensureInit}) {
     _placement = placement;
     _ensureInit = ensureInit;
+    adMsSince(kAdsT0); // ADS_TIMING : démarre le chronomètre au lancement
   }
 
   /// Démarre le préchargement dès que le SDK est prêt.
