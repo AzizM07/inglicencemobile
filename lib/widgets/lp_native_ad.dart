@@ -1,13 +1,11 @@
-// lp_native_ad.dart — Pub native Meta (via Unity LevelPlay).
+// lp_native_ad.dart — Pub native Meta (via Unity LevelPlay), PRÉCHARGÉE.
 //
-// Remplace les natifs AdMob. Un widget = une pub :
-//  • elle se charge toute seule dès que LevelPlay est prêt ;
-//  • pendant le chargement : un cadre gris clair de la même taille ;
-//  • si aucune pub n'est disponible (ou après 10 s) : le bloc se referme
-//    complètement (aucun trou dans la liste) ;
-//  • wantKeepAlive : la pub n'est ni rechargée ni détruite quand on scrolle.
+// Une case = une pub prise dans la réserve (NativePreloader) : si elle est
+// déjà chargée, elle s'affiche tout de suite. Sinon : cadre gris le temps du
+// chargement, et le bloc se referme si aucune pub n'arrive (10 s).
+// wantKeepAlive : la pub n'est ni rechargée ni détruite au scroll.
 //
-// Réglage du nom de placement : AdIds.nativePlacement (services/ad_service.dart).
+// Réglage du placement : AdIds.nativePlacement (services/ad_service.dart).
 
 import 'dart:async';
 
@@ -16,6 +14,7 @@ import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 
 import '../services/ad_service.dart';
 import '../screens/levelplay_test_screen.dart' show LevelPlayService;
+import 'native_ad_preload.dart';
 
 class LpNativeAdView extends StatefulWidget {
   const LpNativeAdView({
@@ -40,10 +39,13 @@ class LpNativeAdView extends StatefulWidget {
 
 class _LpNativeAdViewState extends State<LpNativeAdView>
     with AutomaticKeepAliveClientMixin {
-  LevelPlayNativeAd? _ad;
+  PooledNativeAd? _entry;
   bool _loaded = false;
   bool _failed = false;
+  bool _preloaded = false; // la pub était déjà chargée avant la vue
+  bool _retried = false;
   Timer? _timeout;
+  final AdWatchdog _watchdog = AdWatchdog();
 
   @override
   bool get wantKeepAlive => true;
@@ -64,37 +66,59 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
         setState(() => _failed = true);
         return;
       }
-      _create();
+      _attach();
     });
   }
 
-  void _create() {
-    if (_ad != null) return;
-    var builder = LevelPlayNativeAd.builder();
-    if (AdIds.nativePlacement.isNotEmpty) {
-      builder = builder.withPlacementName(AdIds.nativePlacement);
+  void _attach() {
+    final e = NativePreloader.instance.take(placement: AdIds.nativePlacement);
+    e.onChange = () => _onEntry(e);
+    _preloaded = e.loaded;
+    setState(() {
+      _entry = e;
+      _loaded = e.loaded;
+      _failed = e.failed;
+    });
+  }
+
+  void _onEntry(PooledNativeAd e) {
+    if (!mounted) return;
+    if (e.loaded) {
+      logAdLoaded('Natif');
+      setState(() => _loaded = true);
+    } else if (e.failed) {
+      logAdError('Natif', e.error ?? 'échec');
+      setState(() => _failed = true);
     }
-    final ad = builder
-        .withListener(_NativeListener(
-          onLoaded: () {
-            logAdLoaded('Natif');
-            if (mounted) setState(() => _loaded = true);
-          },
-          onFailed: (msg) {
-            logAdError('Natif', msg);
-            if (mounted) setState(() => _failed = true);
-          },
-        ))
-        .build();
-    setState(() => _ad = ad);
+  }
+
+  void _onViewCreated() {
+    final e = _entry;
+    if (e == null) return;
+    e.start(); // sans effet si déjà lancée par le préchargement
+    if (_preloaded && !_retried) {
+      // Sécurité : pub préchargée restée 6 s visible sans impression → pub neuve.
+      _watchdog.watch(() => context, e, () {
+        if (!mounted || _retried) return;
+        _retried = true;
+        final fresh = NativePreloader.instance
+            .create(start: false, placement: AdIds.nativePlacement);
+        e.destroy();
+        fresh.onChange = () => _onEntry(fresh);
+        setState(() {
+          _entry = fresh;
+          _loaded = false;
+          _preloaded = false;
+        });
+      });
+    }
   }
 
   @override
   void dispose() {
     _timeout?.cancel();
-    try {
-      _ad?.destroyAd();
-    } catch (_) {}
+    _watchdog.cancel();
+    _entry?.destroy();
     super.dispose();
   }
 
@@ -104,7 +128,7 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
 
     if (_failed) return const SizedBox.shrink();
 
-    final ad = _ad;
+    final e = _entry;
     return Padding(
       padding: EdgeInsets.only(top: widget.topSpacing),
       child: ClipRRect(
@@ -118,17 +142,17 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (ad != null)
+                  if (e != null)
                     LevelPlayNativeAdView(
-                      nativeAd: ad,
+                      key: ObjectKey(e),
+                      nativeAd: e.ad,
                       templateType: widget.template,
                       width: w,
                       height: widget.height,
-                      onPlatformViewCreated: () => ad.loadAd(),
+                      onPlatformViewCreated: _onViewCreated,
                     ),
                   // Cadre clair tant que la pub n'est pas chargée.
-                  if (!_loaded)
-                    const ColoredBox(color: Color(0xFFF1F3FA)),
+                  if (!_loaded) const ColoredBox(color: Color(0xFFF1F3FA)),
                 ],
               );
             },
@@ -137,23 +161,4 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
       ),
     );
   }
-}
-
-class _NativeListener extends LevelPlayNativeAdListener {
-  _NativeListener({required this.onLoaded, required this.onFailed});
-  final VoidCallback onLoaded;
-  final void Function(String message) onFailed;
-
-  @override
-  void onAdLoaded(LevelPlayNativeAd nativeAd, AdInfo adInfo) => onLoaded();
-
-  @override
-  void onAdLoadFailed(LevelPlayNativeAd nativeAd, IronSourceError error) =>
-      onFailed(error.toString());
-
-  @override
-  void onAdClicked(LevelPlayNativeAd nativeAd, AdInfo adInfo) {}
-
-  @override
-  void onAdImpression(LevelPlayNativeAd nativeAd, AdInfo adInfo) {}
 }

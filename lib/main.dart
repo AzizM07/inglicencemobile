@@ -11,6 +11,7 @@ import 'screens/score_a_screen.dart';
 import 'screens/score_e_screen.dart';
 import 'services/ad_service.dart';
 import 'widgets/anchored_banner_ad.dart';
+import 'widgets/native_ad_preload.dart';
 import 'services/notification_service.dart';
 import 'services/update_service.dart';
 import 'screens/onboarding_screen.dart';
@@ -43,6 +44,17 @@ const List<String> kAdsTestDeviceIds = [
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // NATIVE_PRELOAD_V4 : pubs Meta via LevelPlay, lancées EN PREMIER (sans attendre
+  // Firebase ni la permission des notifications) + réserve de natifs préchargés.
+  if (AdIds.enabled) {
+    LevelPlayService.instance.ensureInit();
+    NativePreloader.instance.configure(
+      placement: AdIds.nativePlacement,
+      ensureInit: LevelPlayService.instance.ensureInit,
+    );
+    NativePreloader.instance.warmUp();
+  }
+
   // --- Firebase / notifications push (FCM) ---
   // Protégé par try/catch : si la config Firebase d'une plateforme manque
   // (ex. iOS avant `flutterfire configure`), l'app démarre quand même,
@@ -60,9 +72,6 @@ Future<void> main() async {
 
   await ScoreAStore.init(); // recharge le Score A enregistré (session précédente)
   await LicenceStore.init(); // recharge la Licence enregistrée (affichée sur l'accueil)
-  // META_LP_V2 : pubs Meta via Unity LevelPlay (AdMob supprimé).
-  // Init non bloquante : les pubs se chargent dès que le SDK est prêt.
-  LevelPlayService.instance.ensureInit();
 
   // Barre système Android (boutons / gestes) : l'app dessine dessous et elle
   // est transparente -> c'est notre barre de navigation blanche qui apparaît

@@ -14,6 +14,7 @@
 //
 // ⚠️ Ne clique pas sur les pubs affichées : ce sont de vraies annonces.
 
+import '../main.dart' show kAdsTestMode;
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -80,8 +81,10 @@ class LevelPlayService with LevelPlayInitListener {
       try {
         // Logs détaillés des adaptateurs + vérification de l'intégration
         // (résultat dans logcat, tag « IronSource »).
-        await LevelPlay.setAdaptersDebug(true);
-        LevelPlay.validateIntegration();
+        if (kAdsTestMode) { // NATIVE_PRELOAD_V4 : ralentit l'init en production
+          await LevelPlay.setAdaptersDebug(true);
+          LevelPlay.validateIntegration();
+        }
 
         final request = LevelPlayInitRequest.builder(LevelPlayIds.appKey).build();
         await LevelPlay.init(initRequest: request, initListener: this);
