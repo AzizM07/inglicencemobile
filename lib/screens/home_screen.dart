@@ -511,7 +511,7 @@ class _ChanceCardState extends State<_ChanceCard> {
         onLoaded: () {
           _loading = false;
           _retries = 0;
-          logAdLoaded('Récompensé');
+          logAdLoaded('Récompensé', host: 'app:/home');
           if (mounted) {
             setState(() {
               _ready = true;
@@ -522,7 +522,7 @@ class _ChanceCardState extends State<_ChanceCard> {
         onLoadFailed: _onLoadFailed,
         onRewarded: () {
           _rewarded = true;
-          StatsService.ad('reward', 'rewarded'); // STATS_V1
+          StatsService.ad('reward', 'rewarded', host: 'app:/home'); // STATS_V1
           StatsService.act('reward_unlock');
         },
         onClosed: () {
@@ -533,14 +533,14 @@ class _ChanceCardState extends State<_ChanceCard> {
           if (earned) _openChance();
         },
       ));
-    StatsService.ad('request', 'rewarded'); // STATS_V1
+    StatsService.ad('request', 'rewarded', host: 'app:/home'); // STATS_V1
     _ad!.loadAd();
   }
 
   void _onLoadFailed(Object error) {
     _loading = false;
     _ready = false;
-    logAdError('Récompensé', error);
+    logAdError('Récompensé', error, host: 'app:/home');
     if (mounted) setState(() => _failed = true);
     if (_retries < _maxRetries) {
       _retries++;
@@ -652,7 +652,7 @@ class _RewardedListener with LevelPlayRewardedAdListener {
   void onAdLoadFailed(LevelPlayAdError error) => onLoadFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'rewarded'); // STATS_V1
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'rewarded', host: 'app:/home'); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) => onClosed();
@@ -661,7 +661,7 @@ class _RewardedListener with LevelPlayRewardedAdListener {
   void onAdRewarded(LevelPlayReward reward, LevelPlayAdInfo adInfo) => onRewarded();
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'rewarded'); // STATS_V1
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'rewarded', host: 'app:/home'); // STATS_V1
 
   @override
   void onAdClosed(LevelPlayAdInfo adInfo) => onClosed();

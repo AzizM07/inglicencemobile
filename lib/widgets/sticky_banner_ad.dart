@@ -31,10 +31,13 @@ import '../screens/levelplay_test_screen.dart' show LevelPlayService;
 import '../services/stats_service.dart';
 
 class StickyBannerAd extends StatefulWidget {
-  const StickyBannerAd({super.key, this.active = true});
+  const StickyBannerAd({super.key, this.active = true, this.host});
 
   /// false tant que l'écran n'est pas visible la première fois.
   final bool active;
+
+  /// Écran qui contient la bannière (stats). Le nom de la route est utilisé en priorité.
+  final String? host;
 
   @override
   State<StickyBannerAd> createState() => _StickyBannerAdState();
@@ -61,6 +64,15 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
     if (widget.active) _start();
   }
 
+  String? _host; // STATS_V2
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _host = StatsService.hostOf(context, widget.host); // STATS_V2
+    _listener.host = _host;
+  }
+
   @override
   void didUpdateWidget(StickyBannerAd old) {
     super.didUpdateWidget(old);
@@ -75,7 +87,7 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
     LevelPlayService.instance.ensureInit().then((ok) {
       if (!mounted) return;
       if (!ok) {
-        logAdError('Bannière', 'init LevelPlay');
+        logAdError('Bannière', 'init LevelPlay', host: _host);
         return;
       }
       debugPrint('[ADS-T] bannière collée : SDK prêt après ${_sw.elapsedMilliseconds} ms');
@@ -89,19 +101,19 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
       debugPrint('[ADS-T] bannière collée : vue pas prête, loadAd ignoré');
       return;
     }
-    StatsService.ad('request', 'banner'); // STATS_V1
+    StatsService.ad('request', 'banner', host: _host); // STATS_V1
     s.loadAd();
   }
 
   void _onLoaded() {
-    logAdLoaded('Bannière');
+    logAdLoaded('Bannière', host: _host);
     debugPrint('[ADS-T] bannière collée chargée : ${_sw.elapsedMilliseconds} ms après le début');
     _retryTimer?.cancel();
     if (mounted && !_loaded) setState(() => _loaded = true);
   }
 
   void _onFailed(Object e) {
-    logAdError('Bannière', e);
+    logAdError('Bannière', e, host: _host);
     if (_loaded || _retries >= 3 || !mounted) return;
     _retries++;
     _retryTimer?.cancel();
@@ -165,6 +177,7 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
 
 class _StickyListener with LevelPlayBannerAdViewListener {
   _StickyListener({required this.onLoaded, required this.onFailed});
+  String? host; // STATS_V2
   final VoidCallback onLoaded;
   final void Function(Object error) onFailed;
 
@@ -175,13 +188,13 @@ class _StickyListener with LevelPlayBannerAdViewListener {
   void onAdLoadFailed(LevelPlayAdError error) => onFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner'); // STATS_V1
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner', host: host); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdInfo adInfo, LevelPlayAdError error) {}
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner'); // STATS_V1
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner', host: host); // STATS_V1
 
   @override
   void onAdExpanded(LevelPlayAdInfo adInfo) {}

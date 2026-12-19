@@ -56,14 +56,14 @@ String _statsAdKind(String where) {
   return 'other';
 }
 
-void logAdLoaded(String where) {
+void logAdLoaded(String where, {String? host}) {
   debugPrint('[ADS] ✅ $where chargée');
-  StatsService.ad('loaded', _statsAdKind(where)); // STATS_V1
+  StatsService.ad('loaded', _statsAdKind(where), host: host); // STATS_V1
 }
 
-void logAdError(String where, Object error) {
+void logAdError(String where, Object error, {String? host}) {
   debugPrint('[ADS] ❌ $where échec : $error');
-  StatsService.ad('failed', _statsAdKind(where), error: error); // STATS_V1
+  StatsService.ad('failed', _statsAdKind(where), error: error, host: host); // STATS_V1
 }
 
 /// Service interstitiel avec DEUX déclencheurs indépendants, un même pool

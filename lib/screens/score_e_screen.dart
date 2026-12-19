@@ -162,7 +162,7 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
               },
             ),
           ),
-          StickyBannerAd(active: widget.active),
+          StickyBannerAd(active: widget.active, host: 'app:/score-e'),
           // Pas de SafeArea : les listes vont jusqu'en bas de l'écran et leur
           // padding bas (hauteur de la navbar incluse grâce à extendBody)
           // évite que le contenu soit caché par la barre.

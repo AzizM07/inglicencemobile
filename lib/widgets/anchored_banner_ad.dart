@@ -22,9 +22,12 @@ import '../screens/levelplay_test_screen.dart' show LevelPlayService;
 import '../services/stats_service.dart';
 
 class AnchoredBannerAd extends StatefulWidget {
-  const AnchoredBannerAd({super.key, this.safeArea = true});
+  const AnchoredBannerAd({super.key, this.safeArea = true, this.host});
 
   final bool safeArea;
+
+  /// Écran qui contient la bannière (stats). Le nom de la route est utilisé en priorité.
+  final String? host;
 
   @override
   State<AnchoredBannerAd> createState() => _AnchoredBannerAdState();
@@ -34,15 +37,24 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
   final GlobalKey<LevelPlayBannerAdViewState> _key =
       GlobalKey<LevelPlayBannerAdViewState>();
   late final _BannerListener _listener = _BannerListener(
-    onLoaded: () => logAdLoaded('Bannière'),
+    onLoaded: () => logAdLoaded('Bannière', host: _host),
     onFailed: (e) {
-      logAdError('Bannière', e);
+      logAdError('Bannière', e, host: _host);
       if (mounted) setState(() => _failed = true);
     },
   );
 
   bool _ready = false; // LevelPlay initialisé
   bool _failed = false;
+
+  String? _host; // STATS_V2
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _host = StatsService.hostOf(context, widget.host); // STATS_V2
+    _listener.host = _host;
+  }
 
   @override
   void initState() {
@@ -103,7 +115,7 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
                 listener: _listener,
                 placementName: 'DefaultBanner',
                 onPlatformViewCreated: () {
-                  StatsService.ad('request', 'banner'); // STATS_V1
+                  StatsService.ad('request', 'banner', host: _host); // STATS_V1
                   _key.currentState?.loadAd();
                 },
               ),
@@ -117,6 +129,7 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
 
 class _BannerListener with LevelPlayBannerAdViewListener {
   _BannerListener({required this.onLoaded, required this.onFailed});
+  String? host; // STATS_V2
   final VoidCallback onLoaded;
   final void Function(Object error) onFailed;
 
@@ -127,13 +140,13 @@ class _BannerListener with LevelPlayBannerAdViewListener {
   void onAdLoadFailed(LevelPlayAdError error) => onFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner'); // STATS_V1
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner', host: host); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdInfo adInfo, LevelPlayAdError error) {}
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner'); // STATS_V1
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner', host: host); // STATS_V1
 
   @override
   void onAdExpanded(LevelPlayAdInfo adInfo) {}

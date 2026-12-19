@@ -121,7 +121,7 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
             title: 'Calculer le Score A',
             color: _kHome,
           ),
-          StickyBannerAd(active: widget.active),
+          StickyBannerAd(active: widget.active, host: 'app:/score-a'),
           // Pas de SafeArea : la liste va jusqu'en bas de l'écran et son
           // padding bas (qui inclut la hauteur de la navbar grâce à
           // extendBody) évite que le contenu soit caché par la barre.

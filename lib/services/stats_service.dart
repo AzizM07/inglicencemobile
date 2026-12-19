@@ -125,14 +125,31 @@ class StatsService with WidgetsBindingObserver {
 
   /// Événement de pub. event : request|loaded|failed|impression|click|closed|reward
   /// kind : banner|native|interstitial|rewarded
-  static void ad(String event, String kind, {Object? error}) {
+  /// host : écran qui contient la pub (si connu). L'événement est alors rangé
+  /// sous cet écran, et `on` indique si l'utilisateur y était vraiment à cet instant.
+  static void ad(String event, String kind, {Object? error, String? host, bool pool = false}) {
     if (!_enabled || !_i._started) return;
-    Map<String, dynamic>? x;
+    final cur = screen;
+    final x = <String, dynamic>{};
     if (error != null) {
       final s = error.toString();
-      x = {'err': s.length > 120 ? s.substring(0, 120) : s};
+      x['err'] = s.length > 120 ? s.substring(0, 120) : s;
     }
-    _i._add('ad', event, screen, label: kind, extra: x);
+    if (host != null) {
+      x['cur'] = cur;
+      x['on'] = (host == cur && _i._foreground) ? 1 : 0;
+    }
+    if (pool) x['pool'] = 1;
+    _i._add('ad', event, host ?? cur, label: kind, extra: x.isEmpty ? null : x);
+  }
+
+  /// Écran qui contient un widget : nom de la route (app:/…), sinon [fallback].
+  static String? hostOf(BuildContext context, String? fallback) {
+    try {
+      final n = ModalRoute.of(context)?.settings.name;
+      if (n != null && n.startsWith('app:/')) return n;
+    } catch (_) {}
+    return fallback;
   }
 
   /// Nom d'écran à partir d'un widget (pour les routes sans nom).

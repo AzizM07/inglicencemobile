@@ -63,7 +63,7 @@ class PooledNativeAd {
     if (loadStarted || _destroyed) return;
     loadStarted = true;
     startedAt = DateTime.now();
-    StatsService.ad('request', 'native'); // STATS_V1
+    StatsService.ad('request', 'native', pool: true); // STATS_V1
     try {
       ad.loadAd();
     } catch (e) {
@@ -92,7 +92,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
     e.loaded = true;
     e._pool._failures = 0;
     debugPrint('[ADS] ✅ Natif chargé (préchargement)');
-    StatsService.ad('loaded', 'native'); // STATS_V1
+    StatsService.ad('loaded', 'native', pool: true); // STATS_V1
     debugPrint('[ADS-T] natif chargé : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
     e.onChange?.call();
   }
@@ -102,20 +102,20 @@ class _PoolListener extends LevelPlayNativeAdListener {
     e.failed = true;
     e.error = error.toString();
     debugPrint('[ADS] ❌ Natif échec : ${e.error}');
-    StatsService.ad('failed', 'native', error: e.error); // STATS_V1
+    StatsService.ad('failed', 'native', error: e.error, pool: true); // STATS_V1
     debugPrint('[ADS-T] natif échec : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
     e._pool._onFailure();
     e.onChange?.call();
   }
 
   @override
-  void onAdClicked(LevelPlayNativeAd nativeAd, AdInfo adInfo) => StatsService.ad('click', 'native'); // STATS_V1
+  void onAdClicked(LevelPlayNativeAd nativeAd, AdInfo adInfo) => StatsService.ad('click', 'native', host: StatsService.screen); // STATS_V1
 
   @override
   void onAdImpression(LevelPlayNativeAd nativeAd, AdInfo adInfo) {
     e.impressed = true;
     debugPrint('[ADS] 👁 Natif affiché (impression)');
-    StatsService.ad('impression', 'native'); // STATS_V1
+    StatsService.ad('impression', 'native', host: StatsService.screen); // STATS_V1
     debugPrint('[ADS-T] natif affiché : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
   }
 }
