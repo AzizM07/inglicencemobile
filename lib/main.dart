@@ -13,6 +13,7 @@ import 'widgets/native_ad_preload.dart';
 import 'services/notification_service.dart';
 import 'services/update_service.dart';
 import 'screens/onboarding_screen.dart';
+import 'services/first_launch.dart'; // FIRST_LAUNCH_V1
 import 'screens/levelplay_test_screen.dart';
 import 'services/score_a_store.dart';
 import 'services/licence_store.dart';
@@ -160,11 +161,12 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
       // utilisait le context de IngLicenceApp.build, qui est AU-DESSUS du
       // Navigator créé en interne par MaterialApp — Navigator.of(context)
       // ne le trouvait donc pas et l'appel échouait silencieusement.
-      home: _afficherOnboarding
-          ? OnboardingScreen(
-              onTermine: () => setState(() => _afficherOnboarding = false),
-            )
-          : const RootShell(),
+      // FIRST_LAUNCH_V1 : au 1er lancement l'accueil est construit SOUS la bienvenue
+      // (sa pub charge pendant ce temps et s'ouvre quand l'accueil devient visible).
+      home: FirstLaunchHost(
+        showOnboarding: _afficherOnboarding,
+        child: const RootShell(),
+      ),
     );
   }
 }
@@ -185,6 +187,7 @@ class _RootShellState extends State<RootShell> {
   }
 
   void _onBack() {
+    if (FirstLaunch.onboarding.value) return; // FIRST_LAUNCH_V1
     // Score A / Score E -> retour à l'Accueil.
     if (_index != 0) {
       _go(0);

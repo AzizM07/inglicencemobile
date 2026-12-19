@@ -1,74 +1,68 @@
+// onboarding_screen.dart — écran de bienvenue (3 pages). ONBOARDING_V2
+//
+// Design validé : carte illustrée colorée par page, petite carte d'aperçu de
+// l'app, titre + texte, points + « 1 / 3 », boutons Retour / Suivant.
+//
+// Au premier lancement il est affiché PAR-DESSUS l'accueil
+// (voir services/first_launch.dart) : la pub de l'accueil charge pendant que
+// l'utilisateur lit ces pages.
+
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Écran d'accueil (onboarding) de ing-licence.
-///
-/// Utilisation dans main.dart :
-///
-///   final bool vu = await OnboardingScreen.aEteVu();
-///   runApp(MyApp(afficherOnboarding: !vu));
-///
-/// puis, comme première route :
-///
-///   OnboardingScreen(
-///     onTermine: () => Navigator.of(context).pushReplacement(
-///       MaterialPageRoute(builder: (_) => const HomeScreen()),
-///     ),
-///   )
+import '../services/stats_service.dart';
 
-// ---------------------------------------------------------------------------
-// Couleurs de l'app (ajuste-les si tu as une charte définie)
-// ---------------------------------------------------------------------------
-const Color kViolet = Color(0xFF3B5BFF);
-const Color kVioletFonce = Color(0xFF26215C);
-const Color kGrisTexte = Color(0xFF6B6B78);
-const Color kPointInactif = Color(0xFFD6D3F0);
+const Color _kBlue = Color(0xFF3B5BFF);
+const Color _kInk = Color(0xFF1E2340);
+const Color _kMuted = Color(0xFF5A6080);
+const Color _kChip = Color(0xFFF1F2F8);
+const Color _kDotOff = Color(0xFFD9DCEA);
 
-/// Part de la hauteur écran occupée par l'illustration.
-const double kRatioImage = 0.80;
+TextStyle _u(double size, FontWeight w, Color c, {double? height, double? ls}) =>
+    GoogleFonts.urbanist(
+        fontSize: size, fontWeight: w, color: c, height: height, letterSpacing: ls);
 
-// ---------------------------------------------------------------------------
-// Modèle d'une slide
-// ---------------------------------------------------------------------------
-class OnboardingItem {
-  final String image; // chemin de l'asset, ex: 'assets/images/welcome1.png'
-  final String titre;
-  final String sousTitre;
-
-  const OnboardingItem({
-    required this.image,
-    required this.titre,
-    required this.sousTitre,
-  });
+class _Slide {
+  final String image;
+  final Color bg; // fond de la carte illustrée
+  final Color accent; // sur-titre + point actif
+  final String kicker;
+  final String title;
+  final String text;
+  const _Slide(this.image, this.bg, this.accent, this.kicker, this.title, this.text);
 }
 
-// ---------------------------------------------------------------------------
-// Les slides — mets ici autant d'écrans que tu veux (1, 2, 3...)
-// ---------------------------------------------------------------------------
-const List<OnboardingItem> kSlides = [
-  OnboardingItem(
-    image: 'assets/images/welcome1.png',
-    titre: 'Bienvenue sur\ning-licence',
-    sousTitre:
-        'Calcule ton Score E et découvre les écoles d\'ingénieurs à ta portée.',
+const List<_Slide> _slides = [
+  _Slide(
+    'assets/images/welcome1.png',
+    Color(0xFFE3E8FF),
+    Color(0xFF3B5BFF),
+    'SCORE E · ÉCOLES D\'INGÉNIEURS',
+    'Ton orientation,\ncalculée en 2 min',
+    'Entre tes moyennes de licence : l\'app calcule ton Score E selon la formule de chaque école.',
   ),
-  OnboardingItem(
-    image: 'assets/images/welcome2.png',
-    titre: 'Simule tes choix',
-    sousTitre:
-        'Teste différentes combinaisons et vois instantanément où tu peux aller.',
+  _Slide(
+    'assets/images/welcome2.png',
+    Color(0xFFFFF0EC),
+    Color(0xFFC2492F),
+    'ADMIS 2025 · TA CHANCE',
+    'Où peux-tu\nvraiment aller ?',
+    'Compare ton score aux derniers admis et vois ta chance, école par école.',
   ),
-  OnboardingItem(
-    image: 'assets/images/welcome3.png',
-    titre: 'Prêt à commencer ?',
-    sousTitre:
-        'Tout ce qu\'il te faut pour préparer ton orientation, au même endroit.',
+  _Slide(
+    'assets/images/welcome3.png',
+    Color(0xFFE3F7EE),
+    Color(0xFF1F8A5B),
+    'TOUT AU MÊME ENDROIT',
+    'Prêt à préparer\nton concours ?',
+    'Fiches des écoles, formules de calcul et listes d\'admis, mises à jour chaque année.',
   ),
 ];
 
-// ---------------------------------------------------------------------------
-// Écran
-// ---------------------------------------------------------------------------
 class OnboardingScreen extends StatefulWidget {
   final VoidCallback onTermine;
 
@@ -76,7 +70,7 @@ class OnboardingScreen extends StatefulWidget {
 
   static const String _cle = 'onboarding_vu';
 
-  /// Renvoie true si l'utilisateur a déjà vu l'onboarding.
+  /// true si l'utilisateur a déjà vu l'écran de bienvenue.
   static Future<bool> aEteVu() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_cle) ?? false;
@@ -94,8 +88,15 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _controller = PageController();
   int _page = 0;
+  bool _fini = false;
 
-  bool get _estDerniere => _page == kSlides.length - 1;
+  bool get _derniere => _page == _slides.length - 1;
+
+  @override
+  void initState() {
+    super.initState();
+    StatsService.page('app:/onboarding/1');
+  }
 
   @override
   void dispose() {
@@ -103,220 +104,368 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  Future<void> _terminer() async {
+  Future<void> _terminer({required bool passe}) async {
+    if (_fini) return;
+    _fini = true;
+    StatsService.act(passe ? 'onboarding_skip' : 'onboarding_done',
+        label: 'page ${_page + 1}');
     await OnboardingScreen._marquerVu();
     widget.onTermine();
   }
 
   void _suivant() {
-    if (_estDerniere) {
-      _terminer();
+    if (_derniere) {
+      _terminer(passe: false);
     } else {
       _controller.nextPage(
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOut,
-      );
+          duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
     }
   }
 
   void _precedent() {
     _controller.previousPage(
-      duration: const Duration(milliseconds: 350),
-      curve: Curves.easeOut,
-    );
+        duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      // Blanc : c'est ce qu'on voit sous l'image, derrière la carte.
-      backgroundColor: Colors.white,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final double hauteurImage = constraints.maxHeight * kRatioImage;
-
-          return Stack(
-            children: [
-              // ---- IMAGE sur les 80% du haut (le PageView derrière) ----
-              Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height: hauteurImage,
-                  width: double.infinity,
-                  child: PageView.builder(
-                    controller: _controller,
-                    itemCount: kSlides.length,
-                    onPageChanged: (i) => setState(() => _page = i),
-                    itemBuilder: (context, i) {
-                      return Image.asset(
-                        kSlides[i].image,
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: double.infinity,
-                        // Placeholder si l'asset n'existe pas encore
-                        errorBuilder: (_, __, ___) => Container(color: kViolet),
-                      );
-                    },
+    final _Slide s = _slides[_page];
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (_page > 0) {
+          _precedent();
+        } else if (Platform.isAndroid) {
+          SystemNavigator.pop();
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+        ),
+        child: Scaffold(
+          backgroundColor: Colors.white,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 20),
+              child: Column(
+                children: [
+                  _TopBar(
+                    showSkip: !_derniere,
+                    onSkip: () => _terminer(passe: true),
                   ),
-                ),
-              ),
-
-              // ---- Dégradé sombre en haut pour lisibilité du texte ----
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 160,
-                child: IgnorePointer(
-                  child: Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x66000000), Colors.transparent],
-                      ),
+                  const SizedBox(height: 18),
+                  Expanded(
+                    child: PageView.builder(
+                      controller: _controller,
+                      itemCount: _slides.length,
+                      onPageChanged: (i) {
+                        setState(() => _page = i);
+                        StatsService.page('app:/onboarding/${i + 1}');
+                      },
+                      itemBuilder: (context, i) => _SlideView(index: i),
                     ),
                   ),
-                ),
-              ),
-
-              // ---- Barre du haut : retour + Passer ----
-              SafeArea(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  const SizedBox(height: 18),
+                  Row(
                     children: [
-                      // Flèche retour (visible seulement après la 1re slide)
-                      IgnorePointer(
-                        ignoring: _page == 0,
-                        child: AnimatedOpacity(
-                          opacity: _page > 0 ? 1 : 0,
-                          duration: const Duration(milliseconds: 200),
-                          child: GestureDetector(
-                            onTap: _precedent,
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                // Flutter < 3.27 : remplace par
-                                // Colors.white.withOpacity(0.20)
-                                color: Colors.white.withValues(alpha: 0.20),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.arrow_back,
-                                  color: Colors.white, size: 20),
-                            ),
+                      for (int i = 0; i < _slides.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOut,
+                          margin: const EdgeInsets.only(right: 6),
+                          width: i == _page ? 26 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: i == _page ? s.accent : _kDotOff,
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
+                      const Spacer(),
+                      Text('${_page + 1} / ${_slides.length}',
+                          style: _u(14, FontWeight.w700, _kMuted)),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOut,
+                        child: _page == 0
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: _SquareButton(
+                                  onTap: _precedent,
+                                  semantic: 'Retour',
+                                  child: const Icon(Icons.chevron_left_rounded,
+                                      color: _kInk, size: 28),
+                                ),
+                              ),
                       ),
-                      // Passer
-                      TextButton(
-                        onPressed: _terminer,
-                        child: const Text(
-                          'Passer',
-                          style: TextStyle(color: Colors.white, fontSize: 14),
+                      Expanded(
+                        child: SizedBox(
+                          height: 56,
+                          child: ElevatedButton(
+                            onPressed: _suivant,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _kBlue,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(18)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(_derniere ? 'Commencer' : 'Suivant',
+                                    style: _u(17, FontWeight.w800, Colors.white)),
+                                const SizedBox(width: 10),
+                                const Icon(Icons.arrow_forward_rounded, size: 20),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-              // ---- Carte blanche du bas (au-dessus de la barre système) ----
-              SafeArea(
-                top: false,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(26, 26, 26, 30),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
-                      borderRadius:
-                          BorderRadius.vertical(top: Radius.circular(32)),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Points de pagination
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: List.generate(kSlides.length, (i) {
-                            final actif = i == _page;
-                            return AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              margin:
-                                  const EdgeInsets.symmetric(horizontal: 3.5),
-                              width: actif ? 20 : 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: actif ? kViolet : kPointInactif,
-                                borderRadius: BorderRadius.circular(3),
-                              ),
-                            );
-                          }),
-                        ),
-                        const SizedBox(height: 18),
+// ── Barre du haut : logo + Passer ─────────────────────────────────────────
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.showSkip, required this.onSkip});
+  final bool showSkip;
+  final VoidCallback onSkip;
 
-                        // Titre
-                        Text(
-                          kSlides[_page].titre,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w600,
-                            height: 1.2,
-                            color: kVioletFonce,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Sous-titre
-                        Text(
-                          kSlides[_page].sousTitre,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            height: 1.6,
-                            color: kGrisTexte,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Bouton
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            onPressed: _suivant,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: kViolet,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding:
-                                  const EdgeInsets.symmetric(vertical: 16),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: Text(
-                              _estDerniere ? 'Commencer' : 'Suivant',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+                color: _kBlue, borderRadius: BorderRadius.circular(12)),
+            alignment: Alignment.center,
+            child: Image.asset('assets/images/logo2.png',
+                width: 26,
+                height: 26,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+          ),
+          const SizedBox(width: 10),
+          Text('ing-licence', style: _u(18, FontWeight.w800, _kInk)),
+          const Spacer(),
+          AnimatedOpacity(
+            opacity: showSkip ? 1 : 0,
+            duration: const Duration(milliseconds: 200),
+            child: IgnorePointer(
+              ignoring: !showSkip,
+              child: Material(
+                color: _kChip,
+                borderRadius: BorderRadius.circular(999),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(999),
+                  onTap: onSkip,
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    child: Text('Passer',
+                        style: _u(15, FontWeight.w700, const Color(0xFF3F4566))),
                   ),
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SquareButton extends StatelessWidget {
+  const _SquareButton(
+      {required this.onTap, required this.semantic, required this.child});
+  final VoidCallback onTap;
+  final String semantic;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semantic,
+      child: Material(
+        color: _kChip,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: SizedBox(width: 56, height: 56, child: Center(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Une page : carte illustrée + textes ───────────────────────────────────
+class _SlideView extends StatelessWidget {
+  const _SlideView({required this.index});
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final _Slide s = _slides[index];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: ColoredBox(
+              color: s.bg,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Image.asset(s.image,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  ),
+                  _preview(index),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 26),
+        Text(s.kicker, style: _u(12, FontWeight.w800, s.accent, ls: 1)),
+        const SizedBox(height: 10),
+        Text(s.title, style: _u(30, FontWeight.w800, _kInk, height: 1.12)),
+        const SizedBox(height: 10),
+        Text(s.text, style: _u(16, FontWeight.w500, _kMuted, height: 1.5)),
+      ],
+    );
+  }
+
+  // Petite carte d'aperçu posée sur l'illustration.
+  Widget _preview(int i) {
+    const shadow = [
+      BoxShadow(color: Color(0x1F1E2340), blurRadius: 24, offset: Offset(0, 10))
+    ];
+    if (i == 0) {
+      return Positioned(
+        left: 16,
+        bottom: 18,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 16, 10),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: shadow),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                    color: _kBlue, borderRadius: BorderRadius.circular(11)),
+                child: const Icon(Icons.bar_chart_rounded,
+                    color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('MON SCORE E',
+                      style: _u(11, FontWeight.w700, _kMuted, ls: .4)),
+                  Text('Prêt en 2 min', style: _u(18, FontWeight.w800, _kInk)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (i == 1) {
+      Widget row(String name, String level, Color c, Color track, double v) =>
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Text(name, style: _u(12, FontWeight.w700, _kInk)),
+                const Spacer(),
+                Text(level, style: _u(12, FontWeight.w700, c)),
+              ]),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                    value: v, minHeight: 6, color: c, backgroundColor: track),
+              ),
             ],
           );
-        },
+      return Positioned(
+        right: 14,
+        bottom: 16,
+        width: 150,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: shadow),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              row('École A', 'Élevée', const Color(0xFF2A9E72),
+                  const Color(0xFFE7F6EE), .82),
+              const SizedBox(height: 8),
+              row('École B', 'Moyenne', const Color(0xFFD99A1E),
+                  const Color(0xFFFBF1DC), .52),
+            ],
+          ),
+        ),
+      );
+    }
+    Widget pill(String t) => Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: shadow),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.check_rounded, color: Color(0xFF1F8A5B), size: 17),
+            const SizedBox(width: 8),
+            Text(t, style: _u(13, FontWeight.w700, _kInk)),
+          ]),
+        );
+    return Positioned(
+      left: 16,
+      bottom: 18,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          pill('Fiches écoles'),
+          pill('Formules de calcul'),
+          pill('Admis 2025'),
+        ],
       ),
     );
   }

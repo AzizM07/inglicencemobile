@@ -23,6 +23,7 @@ import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 import '../services/ad_service.dart';
 import '../screens/levelplay_test_screen.dart' show LevelPlayService;
 import 'native_ad_preload.dart';
+import '../services/first_launch.dart'; // FIRST_LAUNCH_V1
 
 class LpNativeAdView extends StatefulWidget {
   const LpNativeAdView({
@@ -63,6 +64,7 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
   @override
   void initState() {
     super.initState();
+    FirstLaunch.onboarding.addListener(_onHold); // FIRST_LAUNCH_V1
     if (!AdIds.enabled) {
       _failed = true;
       return;
@@ -106,12 +108,18 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
     }
   }
 
+  // FIRST_LAUNCH_V1 : la pub reste fermée tant que la bienvenue couvre l'accueil.
+  void _onHold() {
+    if (mounted) setState(() {});
+  }
+
   void _onViewCreated() {
     _entry?.start(); // lance loadAd() maintenant que la vue existe
   }
 
   @override
   void dispose() {
+    FirstLaunch.onboarding.removeListener(_onHold); // FIRST_LAUNCH_V1
     _timeout?.cancel();
     _entry?.destroy();
     super.dispose();
@@ -154,7 +162,7 @@ class _LpNativeAdViewState extends State<LpNativeAdView>
     );
 
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: _loaded ? 1 : 0),
+      tween: Tween<double>(end: _loaded && !FirstLaunch.onboarding.value ? 1 : 0),
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
       child: ad,
