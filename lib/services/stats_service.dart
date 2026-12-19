@@ -33,8 +33,8 @@ class StatsService with WidgetsBindingObserver {
   static const String _endpoint = 'https://ing-licence.tn/api/t';
   static const bool _debugSend =
       bool.fromEnvironment('STATS_DEBUG', defaultValue: false);
-  static const Duration _flushEvery = Duration(seconds: 15);
-  static const Duration _pingEvery = Duration(seconds: 20);
+  static const Duration _flushEvery = Duration(seconds: 4);
+  static const Duration _pingEvery = Duration(seconds: 10);
   static const Duration _sessionIdle = Duration(minutes: 30);
   static const int _maxQueue = 200;
   static const int _perRequest = 40;
