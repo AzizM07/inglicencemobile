@@ -1,7 +1,7 @@
 name: ing_licence
 description: "Simulateur d'admission aux écoles d'ingénieurs de Tunisie — Score A / Score E."
 publish_to: 'none'
-version: 1.0.1+7
+version: 1.0.2+8
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

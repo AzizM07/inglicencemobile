@@ -30,7 +30,7 @@ import 'services/version_gate.dart';
 //          de l'écran de TEST LEVELPLAY (bannière, interstitiel, récompensée,
 //          journal des événements).
 // false -> comportement normal de production (aucun accès à l'écran de test).
-const bool kAdsTestMode = true;
+const bool kAdsTestMode = false;
 
 /// IDs d'appareil de test (relevés dans le logcat :
 /// « Use RequestConfiguration.Builder().setTestDeviceIds(...) »).
