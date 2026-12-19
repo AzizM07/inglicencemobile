@@ -7,6 +7,7 @@ import '../widgets/sticky_banner_ad.dart';
 import '../logic/score_a.dart';
 import '../services/score_a_store.dart';
 import '../services/ad_service.dart';
+import '../services/stats_service.dart';
 
 // PUBS :
 //  • bannière 320x50 SOUS LE HEADER (TopBannerAd), à la place du texte
@@ -100,6 +101,7 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
       _error = null;
       _result = res;
     });
+    StatsService.act('calc_scorea'); // STATS_V1
     InterstitialAdService.registerAction();
   }
 

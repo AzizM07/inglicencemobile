@@ -28,6 +28,7 @@ import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 
 import '../services/ad_service.dart';
 import '../screens/levelplay_test_screen.dart' show LevelPlayService;
+import '../services/stats_service.dart';
 
 class StickyBannerAd extends StatefulWidget {
   const StickyBannerAd({super.key, this.active = true});
@@ -88,6 +89,7 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
       debugPrint('[ADS-T] bannière collée : vue pas prête, loadAd ignoré');
       return;
     }
+    StatsService.ad('request', 'banner'); // STATS_V1
     s.loadAd();
   }
 
@@ -173,13 +175,13 @@ class _StickyListener with LevelPlayBannerAdViewListener {
   void onAdLoadFailed(LevelPlayAdError error) => onFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) {}
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner'); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdInfo adInfo, LevelPlayAdError error) {}
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) {}
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner'); // STATS_V1
 
   @override
   void onAdExpanded(LevelPlayAdInfo adInfo) {}

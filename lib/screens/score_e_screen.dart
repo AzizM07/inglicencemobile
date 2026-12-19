@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
@@ -57,7 +58,10 @@ const Color _kLine = Color(0xFFEEF0F7);
 ///    ouvertes, avec un cap de temps de 60 s (voir ad_service.dart). Le choix
 ///    de licence et les changements d'onglet ne déclenchent AUCUN interstitiel.
 class ScoreEScreen extends StatefulWidget {
-  const ScoreEScreen({super.key});
+  const ScoreEScreen({super.key, this.active = true});
+
+  /// true quand l'onglet est affiché (relance la bannière si besoin).
+  final bool active;
   @override
   State<ScoreEScreen> createState() => _ScoreEScreenState();
 }
@@ -158,6 +162,7 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
               },
             ),
           ),
+          StickyBannerAd(active: widget.active),
           // Pas de SafeArea : les listes vont jusqu'en bas de l'écran et leur
           // padding bas (hauteur de la navbar incluse grâce à extendBody)
           // évite que le contenu soit caché par la barre.
@@ -684,7 +689,7 @@ class _EcoleCard extends StatelessWidget {
         // fiche (compteur dédié dans ad_service.dart), avec le cooldown de 60 s.
         // C'est le SEUL déclencheur d'interstitiel gardé (le moins gênant).
         onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => EcoleDetailScreen(ecoleId: id)))
+            .push(MaterialPageRoute(settings: RouteSettings(name: 'app:/ecole/$id'), builder: (_) => EcoleDetailScreen(ecoleId: id)))
             .then((_) => InterstitialAdService.registerEcoleOpen()),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),

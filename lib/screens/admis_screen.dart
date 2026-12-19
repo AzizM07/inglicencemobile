@@ -14,6 +14,7 @@
 //  • détail d'une école : natif FIXE en bas (_AdmisBottomNativeAd).
 
 import 'package:flutter/material.dart';
+import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
@@ -146,8 +147,6 @@ class _AdmisScreenState extends State<AdmisScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Pub fixe en bas : ne bouge pas pendant le scroll.
-      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,6 +173,7 @@ class _AdmisScreenState extends State<AdmisScreen> {
                 },
               ),
             ),
+            const StickyBannerAd(),
             Expanded(child: SafeArea(top: false, child: _body())),
           ],
         ),
@@ -389,7 +389,7 @@ class _SchoolCard extends StatelessWidget {
     return SoftCard(
       radius: 18,
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => _AdmisSchoolScreen(school: school, year: year)),
+        MaterialPageRoute(settings: const RouteSettings(name: 'app:/admis-ecole'), builder: (_) => _AdmisSchoolScreen(school: school, year: year)),
       ),
       padding: const EdgeInsets.all(15),
       child: Column(

@@ -19,6 +19,7 @@ import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 
 import '../services/ad_service.dart';
 import '../screens/levelplay_test_screen.dart' show LevelPlayService;
+import '../services/stats_service.dart';
 
 class AnchoredBannerAd extends StatefulWidget {
   const AnchoredBannerAd({super.key, this.safeArea = true});
@@ -101,7 +102,10 @@ class _AnchoredBannerAdState extends State<AnchoredBannerAd> {
                 adSize: LevelPlayAdSize.BANNER,
                 listener: _listener,
                 placementName: 'DefaultBanner',
-                onPlatformViewCreated: () => _key.currentState?.loadAd(),
+                onPlatformViewCreated: () {
+                  StatsService.ad('request', 'banner'); // STATS_V1
+                  _key.currentState?.loadAd();
+                },
               ),
             ),
           ),
@@ -123,13 +127,13 @@ class _BannerListener with LevelPlayBannerAdViewListener {
   void onAdLoadFailed(LevelPlayAdError error) => onFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) {}
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'banner'); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdInfo adInfo, LevelPlayAdError error) {}
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) {}
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'banner'); // STATS_V1
 
   @override
   void onAdExpanded(LevelPlayAdInfo adInfo) {}

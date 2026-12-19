@@ -7,6 +7,7 @@ import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
 // IDs et init LevelPlay : définis dans l'écran de test (inchangé).
 import '../screens/levelplay_test_screen.dart'
     show LevelPlayIds, LevelPlayService;
+import 'stats_service.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════
 ///  PUBS — Meta Audience Network via Unity LevelPlay (AdMob supprimé).
@@ -46,12 +47,23 @@ class AdIds {
 // ═══════════════════════════════════════════════════════════════════════
 // Toutes les lignes commencent par [ADS] : facile à repérer.
 
+String _statsAdKind(String where) {
+  final w = where.toLowerCase();
+  if (w.contains('banni')) return 'banner';
+  if (w.contains('natif')) return 'native';
+  if (w.contains('interstit')) return 'interstitial';
+  if (w.contains('r\u00e9comp') || w.contains('recomp')) return 'rewarded';
+  return 'other';
+}
+
 void logAdLoaded(String where) {
   debugPrint('[ADS] ✅ $where chargée');
+  StatsService.ad('loaded', _statsAdKind(where)); // STATS_V1
 }
 
 void logAdError(String where, Object error) {
   debugPrint('[ADS] ❌ $where échec : $error');
+  StatsService.ad('failed', _statsAdKind(where), error: error); // STATS_V1
 }
 
 /// Service interstitiel avec DEUX déclencheurs indépendants, un même pool
@@ -112,6 +124,7 @@ class InterstitialAdService {
     }
     _ad ??= LevelPlayInterstitialAd(adUnitId: AdIds.interstitial)
       ..setListener(_InterstitialListener());
+    StatsService.ad('request', 'interstitial'); // STATS_V1
     _ad!.loadAd();
   }
 
@@ -204,7 +217,7 @@ class _InterstitialListener with LevelPlayInterstitialAdListener {
       InterstitialAdService._onLoadFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) {}
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'interstitial'); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) {
@@ -213,7 +226,7 @@ class _InterstitialListener with LevelPlayInterstitialAdListener {
   }
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) {}
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'interstitial'); // STATS_V1
 
   @override
   void onAdClosed(LevelPlayAdInfo adInfo) =>

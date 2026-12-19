@@ -9,6 +9,7 @@
 // L'ID du bloc natif vient de AdIds.native (ad_service.dart).
 
 import 'package:flutter/material.dart';
+import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
@@ -74,6 +75,7 @@ class _EcolesScreenState extends State<EcolesScreen> {
               title: 'Les écoles d\'ingénieurs',
               bottom: _searchField('Rechercher (sigle, nom, ville)…'),
             ),
+            const StickyBannerAd(),
             Expanded(child: SafeArea(top: false, child: _body())),
           ],
         ),
@@ -255,7 +257,7 @@ class _EcoleCard extends StatelessWidget {
       // « Les écoles » ouvre la FICHE de l'école (infos + filières).
       // Le bouton « Calculer le Score E » de la fiche mène à EcoleDetailScreen.
       onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => EcoleInfoScreen(ecole: ecole)),
+        MaterialPageRoute(settings: const RouteSettings(name: 'app:/ecole-info'), builder: (_) => EcoleInfoScreen(ecole: ecole)),
       ),
       padding: const EdgeInsets.all(16),
       child: Column(

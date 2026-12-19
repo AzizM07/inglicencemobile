@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/sticky_banner_ad.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../services/dataset_service.dart';
 import '../services/score_a_store.dart';
 import '../logic/score_e_engine.dart' as engine;
 import '../services/ad_service.dart';
-import '../widgets/anchored_banner_ad.dart';
 import 'score_a_screen.dart';
+import '../services/stats_service.dart';
 
 /// Détails d'une école : port de afficher() + renderEcole() + onCalculer().
 ///
@@ -98,7 +99,7 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
   /// Ouvre le calcul du Score A, puis recharge la fiche au retour.
   Future<void> _openScoreA() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const Scaffold(body: ScoreAScreen())),
+      MaterialPageRoute(settings: const RouteSettings(name: 'app:/score-a-calcul'), builder: (_) => const Scaffold(body: ScoreAScreen())),
     );
     if (!mounted) return;
     setState(() => _future = _load());
@@ -110,9 +111,6 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
       value: SystemUiOverlayStyle.light, // icônes claires sur le header bleu
       child: Scaffold(
         backgroundColor: _kPageBg,
-        // Pub fixe en bas (pas de navbar sur cette page) : elle ne bouge pas
-        // quand on scrolle. Rien n'est affiché tant qu'elle n'est pas chargée.
-        bottomNavigationBar: const AnchoredBannerAd(),
         body: FutureBuilder<_Bundle>(
           future: _future,
           builder: (context, snap) {
@@ -127,6 +125,7 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
                   scoreA: snap.data?.scoreA,
                   onBack: () => Navigator.of(context).maybePop(),
                 ),
+                const StickyBannerAd(),
                 Expanded(child: _body(snap)),
               ],
             );
@@ -486,6 +485,7 @@ class _SpecCardState extends State<_SpecCard> {
         _calcError = null;
         _scoreE = (score * 100).round() / 100;
       });
+      StatsService.act('calc_scoree', label: _ecoleId); // STATS_V1
       InterstitialAdService.registerAction(); // calcul Score E réussi
     } catch (e) {
       setState(() {

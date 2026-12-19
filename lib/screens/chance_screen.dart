@@ -14,11 +14,11 @@
 // PUB : bannière FIXE en bas (AnchoredBannerAd), visible pendant le scroll.
 
 import 'package:flutter/material.dart';
+import '../widgets/sticky_banner_ad.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
-import '../widgets/anchored_banner_ad.dart';
 import '../services/dataset_service.dart';
 import '../services/score_a_store.dart';
 import '../logic/score_e_engine.dart' as engine;
@@ -398,8 +398,6 @@ class _ChanceScreenState extends State<ChanceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Pub fixe en bas : ne bouge pas pendant le scroll.
-      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: Column(
           children: [
@@ -408,6 +406,7 @@ class _ChanceScreenState extends State<ChanceScreen> {
               eyebrow: 'Simulateur · Score E',
               title: 'Voir ma chance',
             ),
+            const StickyBannerAd(),
             Expanded(
               child: SafeArea(
                 top: false,
@@ -744,7 +743,7 @@ class _ChanceScreenState extends State<ChanceScreen> {
 
   void _openDetail(String ecoleId) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => EcoleDetailScreen(ecoleId: ecoleId)),
+      MaterialPageRoute(settings: RouteSettings(name: 'app:/ecole/$ecoleId'), builder: (_) => EcoleDetailScreen(ecoleId: ecoleId)),
     );
   }
 
@@ -847,7 +846,7 @@ class _ChanceScreenState extends State<ChanceScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
               onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const ScoreAScreen()),
+                MaterialPageRoute(settings: const RouteSettings(name: 'app:/score-a-calcul'), builder: (_) => const ScoreAScreen()),
               ),
               child: const Text('Calculer mon Score A'),
             ),

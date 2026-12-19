@@ -26,6 +26,7 @@ import 'levelplay_test_screen.dart' show LevelPlayService;
 import 'admis_screen.dart';
 import 'ecoles_screen.dart';
 import 'chance_screen.dart';
+import '../services/stats_service.dart';
 
 // ── Palette de la maquette ───────────────────────────────────────────────
 const Color _kBg = Color(0xFFF8F9FD);
@@ -235,15 +236,21 @@ class _Header extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.18),
-                              borderRadius: BorderRadius.circular(12),
+                          Image.asset(
+                            'assets/images/logo2.png',
+                            width: 44,
+                            height: 44,
+                            // si l'image manque : on retombe sur le carré « IL »
+                            errorBuilder: (_, __, ___) => Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.18),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text('IL', style: _u(14, FontWeight.w800, Colors.white)),
                             ),
-                            child: Text('IL', style: _u(14, FontWeight.w800, Colors.white)),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -513,7 +520,11 @@ class _ChanceCardState extends State<_ChanceCard> {
           }
         },
         onLoadFailed: _onLoadFailed,
-        onRewarded: () => _rewarded = true,
+        onRewarded: () {
+          _rewarded = true;
+          StatsService.ad('reward', 'rewarded'); // STATS_V1
+          StatsService.act('reward_unlock');
+        },
         onClosed: () {
           if (mounted) setState(() => _ready = false);
           final bool earned = _rewarded;
@@ -522,6 +533,7 @@ class _ChanceCardState extends State<_ChanceCard> {
           if (earned) _openChance();
         },
       ));
+    StatsService.ad('request', 'rewarded'); // STATS_V1
     _ad!.loadAd();
   }
 
@@ -540,7 +552,7 @@ class _ChanceCardState extends State<_ChanceCard> {
 
   void _openChance() {
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChanceScreen()));
+    Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'app:/chance'), builder: (_) => const ChanceScreen()));
   }
 
   Future<void> _onTap() async {
@@ -640,7 +652,7 @@ class _RewardedListener with LevelPlayRewardedAdListener {
   void onAdLoadFailed(LevelPlayAdError error) => onLoadFailed(error);
 
   @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) {}
+  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'rewarded'); // STATS_V1
 
   @override
   void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) => onClosed();
@@ -649,7 +661,7 @@ class _RewardedListener with LevelPlayRewardedAdListener {
   void onAdRewarded(LevelPlayReward reward, LevelPlayAdInfo adInfo) => onRewarded();
 
   @override
-  void onAdClicked(LevelPlayAdInfo adInfo) {}
+  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'rewarded'); // STATS_V1
 
   @override
   void onAdClosed(LevelPlayAdInfo adInfo) => onClosed();
@@ -671,7 +683,7 @@ class _ExploreList extends StatelessWidget {
     void open(Widget screen) {
       // Action comptée au RETOUR : la pub n'apparaît jamais pendant la navigation.
       Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => screen))
+          .push(MaterialPageRoute(settings: RouteSettings(name: StatsService.nameOf(screen)), builder: (_) => screen))
           .then((_) => InterstitialAdService.registerAction());
     }
 
