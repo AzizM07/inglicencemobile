@@ -534,6 +534,7 @@ class _ChanceCardState extends State<_ChanceCard> {
         },
       ));
     StatsService.ad('request', 'rewarded', host: 'app:/home'); // STATS_V1
+    StatsService.ad('request', 'rewarded'); // STATS_V1
     _ad!.loadAd();
   }
 

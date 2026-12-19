@@ -92,6 +92,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
     e.loaded = true;
     e._pool._failures = 0;
     debugPrint('[ADS] ✅ Natif chargé (préchargement)');
+    StatsService.ad('loaded', 'native'); // STATS_V1
     StatsService.ad('loaded', 'native', pool: true); // STATS_V1
     debugPrint('[ADS-T] natif chargé : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
     e.onChange?.call();
@@ -115,6 +116,7 @@ class _PoolListener extends LevelPlayNativeAdListener {
   void onAdImpression(LevelPlayNativeAd nativeAd, AdInfo adInfo) {
     e.impressed = true;
     debugPrint('[ADS] 👁 Natif affiché (impression)');
+    StatsService.ad('impression', 'native'); // STATS_V1
     StatsService.ad('impression', 'native', host: StatsService.screen); // STATS_V1
     debugPrint('[ADS-T] natif affiché : ${adMsSince(e.startedAt)} ms après loadAd | ${adMsSince(kAdsT0)} ms après lancement');
   }

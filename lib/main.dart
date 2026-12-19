@@ -19,6 +19,7 @@ import 'services/licence_store.dart';
 import 'package:flutter/services.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'services/stats_service.dart';
+import 'services/version_gate.dart';
 
 // ─────────────────────────────────────────────────────────────────────────
 //  MODE TEST ADMOB  ⚠️ REMETTRE À false AVANT TOUTE RELEASE PLAY STORE
@@ -88,6 +89,7 @@ Future<void> main() async {
 
   StatsService.init(); // STATS_V1 (sans await : ne bloque pas le démarrage)
   InterstitialAdService.load();
+  await VersionGate.init(); // GATE_V1 (blocage des anciennes versions)
   final bool onboardingVu = await OnboardingScreen.aEteVu();
 
   runApp(IngLicenceApp(afficherOnboarding: !onboardingVu));
@@ -141,7 +143,7 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
       // n'importe quel écran avant un interstitiel.
       navigatorKey: AdOverlay.navigatorKey,
       navigatorObservers: [StatsRouteObserver()], // STATS_V1
-      builder: (context, child) => StatsTapCapture(child: child ?? const SizedBox.shrink()), // STATS_V1
+      builder: (context, child) => VersionGate.wrap(StatsTapCapture(child: child ?? const SizedBox.shrink())), // STATS_V1 GATE_V1
       // Permet à UpdateService d'afficher le bandeau « nouvelle version ».
       scaffoldMessengerKey: UpdateService.messengerKey,
       title: 'Ing-Licence',

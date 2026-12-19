@@ -102,6 +102,7 @@ class _StickyBannerAdState extends State<StickyBannerAd> {
       return;
     }
     StatsService.ad('request', 'banner', host: _host); // STATS_V1
+    StatsService.ad('request', 'banner'); // STATS_V1
     s.loadAd();
   }
 
