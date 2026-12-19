@@ -68,7 +68,12 @@ class StatsService with WidgetsBindingObserver {
       final prefs = await SharedPreferences.getInstance();
       _i._prefs = prefs;
       var vid = prefs.getString('il_vid') ?? '';
-      if (vid.length < 6) {
+      final bool firstRunOfStats = vid.length < 6;
+      // Vraie nouvelle installation = jamais lancé ET onboarding jamais vu.
+      // (Un utilisateur qui met à jour depuis une ancienne version a déjà ce réglage :
+      //  il n'est PAS compté comme nouvelle installation.)
+      final bool isNewInstall = firstRunOfStats && !prefs.containsKey('onboarding_vu');
+      if (firstRunOfStats) {
         vid = _randId(16);
         await prefs.setString('il_vid', vid);
       }
@@ -85,6 +90,16 @@ class StatsService with WidgetsBindingObserver {
       });
       _i._add('act', 'app_open', screen);
       _i._add('page', 'view', screen);
+      // Nouvelle installation (une seule fois par appareil) ou mise à jour de l'app.
+      if (isNewInstall) {
+        _i._add('act', 'first_open', screen, label: _i._ver);
+      } else {
+        final prev = prefs.getString('il_ver') ?? '';
+        if (prev.isNotEmpty && _i._ver.isNotEmpty && prev != _i._ver) {
+          _i._add('act', 'app_update', screen, label: '$prev → ${_i._ver}');
+        }
+      }
+      if (_i._ver.isNotEmpty) await prefs.setString('il_ver', _i._ver);
     } catch (e) {
       debugPrint('[STATS] init : $e');
     }
