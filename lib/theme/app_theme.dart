@@ -6,8 +6,8 @@ class AppColors {
   static const navy = Color(0xFF16193A);
   static const navySoft = Color(0xFF1D2148);
   static const ink = Color(0xFF20234A);
-  static const blue = Color(0xFF3F5BF6);
-  static const blueSoft = Color(0xFFE7EBFD);
+  static const blue = Color(0xFF6F86FF); // bleu de l'accueil
+  static const blueSoft = Color(0xFFEEF1FF);
   static const gray = Color(0xFF6B7194);
   static const graySoft = Color(0xFF8A90AD);
   static const line = Color(0xFFE9ECF7);
@@ -35,7 +35,7 @@ class AppRadius {
 const kBlueButtonGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF5A74FF), AppColors.blue],
+  colors: [Color(0xFF8196FF), AppColors.blue],
 );
 
 class AppTheme {
@@ -51,7 +51,7 @@ class AppTheme {
       ),
     );
 
-    final textTheme = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
+    final textTheme = GoogleFonts.urbanistTextTheme(base.textTheme)
         .apply(bodyColor: AppColors.ink, displayColor: AppColors.ink);
 
     return base.copyWith(

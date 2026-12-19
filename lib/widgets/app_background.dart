@@ -16,10 +16,10 @@ class AppBackground extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Color(0xFFDDE4F8),
-            Color(0xFFEEF1FB),
-            Color(0xFFF7F8FC),
-            Color(0xFFFFFFFF),
+            Color(0xFFEEF1FF),
+            Color(0xFFF4F6FF),
+            Color(0xFFF8F9FD),
+            Color(0xFFF8F9FD),
           ],
           stops: [0.0, 0.26, 0.5, 0.72],
         ),
@@ -37,7 +37,7 @@ class AppBackground extends StatelessWidget {
                 gradient: RadialGradient(
                   center: Alignment.topCenter,
                   radius: 0.9,
-                  colors: [Color(0xFFB7C4F0), Color(0x00B7C4F0)],
+                  colors: [Color(0xFFDDE4FF), Color(0x00DDE4FF)],
                 ),
               ),
             ),
@@ -78,9 +78,9 @@ class SoftCard extends StatelessWidget {
             border: Border.all(color: AppColors.line),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x1A28326E),
-                blurRadius: 30,
-                offset: Offset(0, 12),
+                color: Color(0x0F20234A),
+                blurRadius: 14,
+                offset: Offset(0, 4),
               ),
             ],
           ),

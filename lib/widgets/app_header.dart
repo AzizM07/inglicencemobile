@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// Couleur d'accent principale (remplace l'ancien bleu sombre).
 /// Point unique : change la teinte ici pour toute l'app.
-const Color kBleuRoi = Color(0xFF3B5BFF);
+const Color kBleuRoi = Color(0xFF6F86FF);
 
 /// Header commun à tous les écrans : bloc coloré plein écran, collé en haut
 /// (la couleur passe derrière la barre de statut) et bord à bord sur les
@@ -46,7 +46,7 @@ class AppHeader extends StatelessWidget {
     this.color = kBleuRoi,
     this.heightFactor = 0.14,
     this.minHeight = 110,
-    this.radius = 24,
+    this.radius = 26,
     this.topPadding = 14,
     this.bottomPadding = 20,
   });
