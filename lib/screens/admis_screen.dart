@@ -9,24 +9,14 @@
 // avec le tableau Rang / Nom / Score et la ligne « seuil ».
 //
 // PUBS :
-//  • liste : bannière FIXE en bas (AnchoredBannerAd), visible pendant le
-//    scroll, + natifs in-feed (AdIds.native) ;
-//  • détail d'une école : natif FIXE en bas (_AdmisBottomNativeAd).
+//  • bannière : unique pour toute l'app (widgets/persistent_banner_ad.dart).
 
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
-import '../widgets/anchored_banner_ad.dart';
-import '../services/ad_service.dart';
 import '../services/dataset_service.dart';
-import '../services/native_ad_manager.dart';
-
-// 1 natif toutes les _kAdEvery écoles, plafonné à _kMaxAds, hauteur _kNativeAdHeight.
-const int _kAdEvery = 5;
-const int _kMaxAds = 3;
-const double _kNativeAdHeight = 270;
 
 class AdmisScreen extends StatefulWidget {
   const AdmisScreen({super.key});
@@ -43,17 +33,9 @@ class _AdmisScreenState extends State<AdmisScreen> {
   /// Recherche.
   String _q = '';
 
-  /// Natifs in-feed : préchargés + gardés en cache pour la durée de l'écran.
-  late final NativeAdManager _adManager;
-
   @override
   void initState() {
     super.initState();
-    _adManager = NativeAdManager(
-      adUnitId: AdIds.native,
-      factoryId: 'ecoleAdFactory',
-      maxAds: _kMaxAds,
-    );
     _future = _load();
     // Fixe l'année active dès que les données arrivent (sans muter en build).
     _future.then((byYear) {
@@ -136,12 +118,6 @@ class _AdmisScreenState extends State<AdmisScreen> {
     setState(() => _future = Future.value(data));
   }
 
-  @override
-  void dispose() {
-    _adManager.dispose();
-    super.dispose();
-  }
-
   String get _activeYear => _year ?? '2026';
 
   @override
@@ -152,6 +128,10 @@ class _AdmisScreenState extends State<AdmisScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppHeader(
+              leading: HeaderIconButton(
+                icon: Icons.arrow_back,
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
               eyebrow: 'Session $_activeYear · Listes officielles',
               title: 'Admis $_activeYear',
               bottom: FutureBuilder<Map<String, List<_AdmisSchool>>>(
@@ -173,7 +153,7 @@ class _AdmisScreenState extends State<AdmisScreen> {
                 },
               ),
             ),
-            const StickyBannerAd(),
+            const BannerSlot(),
             Expanded(child: SafeArea(top: false, child: _body())),
           ],
         ),
@@ -237,24 +217,13 @@ class _AdmisScreenState extends State<AdmisScreen> {
     );
   }
 
-  /// Liste : cartes écoles + un natif in-feed toutes les [_kAdEvery] écoles
-  /// (jamais 1re/dernier, jamais deux collés), plafonné à [_kMaxAds], préchargé.
+  /// Liste des cartes écoles.
   List<Widget> _buildFeed(List<_AdmisSchool> list, String year) {
     final children = <Widget>[];
-    int adSlot = 0;
     for (int i = 0; i < list.length; i++) {
       if (i > 0) children.add(const SizedBox(height: 12));
       children.add(_SchoolCard(school: list[i], year: year));
-      final bool fin = (i + 1) % _kAdEvery == 0;
-      final bool reste = i < list.length - 1;
-      if (fin && reste && adSlot < _kMaxAds) {
-        children.add(const SizedBox(height: 12));
-        children.add(InFeedNativeAd(
-            manager: _adManager, slotIndex: adSlot, height: _kNativeAdHeight));
-        adSlot++;
-      }
     }
-    _adManager.preload(adSlot);
     return children;
   }
 
@@ -462,8 +431,6 @@ class _AdmisSchoolScreen extends StatelessWidget {
     // Transparent pour laisser voir le dégradé d'AppBackground.
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // Bannière Meta fixe en bas. Reste en place pendant que la liste défile.
-      bottomNavigationBar: const AnchoredBannerAd(),
       body: AppBackground(
         child: SafeArea(
           child: Column(
@@ -486,6 +453,7 @@ class _AdmisSchoolScreen extends StatelessWidget {
                   ],
                 ),
               ),
+              const BannerSlot(),
               Expanded(
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 40),

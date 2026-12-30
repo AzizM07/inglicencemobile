@@ -11,12 +11,12 @@
 // Réutilise le moteur (score_e_engine.dart) et les datasets (DatasetService).
 // Le Score A vient de ScoreAStore (réactif) : requis pour le verdict.
 //
-// PUB : bannière FIXE en bas (AnchoredBannerAd), visible pendant le scroll.
+// PUB : bannière unique pour toute l'app (widgets/persistent_banner_ad.dart).
 
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
 import '../services/dataset_service.dart';
@@ -402,11 +402,14 @@ class _ChanceScreenState extends State<ChanceScreen> {
         child: Column(
           children: [
             AppHeader(
-              onBack: () => Navigator.of(context).maybePop(),
+              leading: HeaderIconButton(
+                icon: Icons.arrow_back,
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
               eyebrow: 'Simulateur · Score E',
               title: 'Voir ma chance',
             ),
-            const StickyBannerAd(),
+            const BannerSlot(),
             Expanded(
               child: SafeArea(
                 top: false,

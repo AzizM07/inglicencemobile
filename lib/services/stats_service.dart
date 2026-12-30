@@ -4,7 +4,7 @@
 // que le site). Rien de personnel : un identifiant anonyme aléatoire, la
 // plateforme (android/ios) et la version de l'app.
 //
-// Types d'événements : page, tap, act, ad, ping.
+// Types d'événements : page, tap, act, ad, err, ping.   (PUBS_V1 : suivi complet des pubs + bugs)
 // En mode debug (flutter run) rien n'est envoyé, sauf avec
 //   flutter run --dart-define=STATS_DEBUG=true
 //
@@ -15,6 +15,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -37,7 +38,10 @@ class StatsService with WidgetsBindingObserver {
   static const Duration _pingEvery = Duration(seconds: 10);
   static const Duration _sessionIdle = Duration(minutes: 30);
   static const int _maxQueue = 200;
-  static const int _perRequest = 40;
+  static const int _perRequest = 20;
+
+  /// 2 = cette version envoie aussi ses bugs et le détail des pubs.
+  static const int _trackVersion = 2;
 
   static bool get _enabled => !kIsWeb && (!kDebugMode || _debugSend);
 
@@ -88,7 +92,7 @@ class StatsService with WidgetsBindingObserver {
       _i._pingTimer = Timer.periodic(_pingEvery, (_) {
         if (_i._foreground) _i._add('ping', 'ping', screen);
       });
-      _i._add('act', 'app_open', screen);
+      _i._add('act', 'app_open', screen, extra: {'t': _trackVersion});
       _i._add('page', 'view', screen);
       // Nouvelle installation (une seule fois par appareil) ou mise à jour de l'app.
       if (isNewInstall) {
@@ -142,21 +146,72 @@ class StatsService with WidgetsBindingObserver {
   /// kind : banner|native|interstitial|rewarded
   /// host : écran qui contient la pub (si connu). L'événement est alors rangé
   /// sous cet écran, et `on` indique si l'utilisateur y était vraiment à cet instant.
-  static void ad(String event, String kind, {Object? error, String? host, bool pool = false}) {
-    if (!_enabled || !_i._started) return;
+  /// on : la pub est-elle vraiment visible ? (sinon calculé d'après l'écran)
+  /// extra : détails (ms = temps de chargement, net = réseau, s = secondes à l'écran…)
+  static void ad(String event, String kind,
+      {Object? error, String? host, bool pool = false, bool? on, Map<String, dynamic>? extra}) {
+    // Avant init() (démarrage du SDK) l'événement attend dans la file.
+    if (!_enabled) return;
     final cur = screen;
-    final x = <String, dynamic>{};
+    final x = <String, dynamic>{...?extra};
     if (error != null) {
       final s = error.toString();
-      x['err'] = s.length > 120 ? s.substring(0, 120) : s;
+      x['err'] = s.length > 180 ? s.substring(0, 180) : s;
     }
     if (host != null) {
       x['cur'] = cur;
-      x['on'] = (host == cur && _i._foreground) ? 1 : 0;
+      x['on'] = ((on ?? host == cur) && _i._foreground) ? 1 : 0;
     }
     if (pool) x['pool'] = 1;
     _i._add('ad', event, host ?? cur, label: kind, extra: x.isEmpty ? null : x);
   }
+
+  // ───────────────────────── Bugs ─────────────────────────
+
+  static int _errCount = 0;
+  static final Set<String> _errSeen = {};
+
+  /// À appeler tout au début de main() : envoie les erreurs de l'app à l'admin
+  /// (page « Bugs »). L'app continue exactement comme avant.
+  static void catchErrors() {
+    if (!_enabled) return;
+    final previous = FlutterError.onError;
+    FlutterError.onError = (details) {
+      previous?.call(details);
+      if (!details.silent) error(details.exception, details.stack, kind: 'ecran');
+    };
+    PlatformDispatcher.instance.onError = (e, st) {
+      error(e, st, kind: 'code');
+      return false; // comportement normal de Flutter conservé
+    };
+  }
+
+  /// Un bug : 10 au maximum par lancement, chaque message une seule fois.
+  static void error(Object e, StackTrace? st, {String kind = 'code'}) {
+    if (!_enabled || _errCount >= 10) return;
+    try {
+      var msg = e.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (msg.length > 150) msg = msg.substring(0, 150);
+      if (msg.isEmpty || !_errSeen.add(msg)) return;
+      // Photo ou données non téléchargées faute de réseau : ce n'est pas un bug.
+      if (RegExp('SocketException|Failed host lookup|TimeoutException|Connection (closed|reset|refused)|HandshakeException')
+          .hasMatch(msg)) {
+        return;
+      }
+      _errCount++;
+      // Les lignes utiles : le code de l'app d'abord, sinon les premières.
+      final lines = (st?.toString() ?? '').split('\n').where((l) => l.trim().isNotEmpty).toList();
+      final own = lines.where((l) => l.contains('ing_licence')).take(4).toList();
+      var where = (own.isEmpty ? lines.take(4) : own).join('\n');
+      if (where.length > 500) where = where.substring(0, 500);
+      _i._add('err', kind, screen, label: msg, extra: {'err': msg, 'st': where});
+    } catch (_) {}
+  }
+
+  /// Appelé juste avant que l'app passe en arrière-plan (dernier envoi).
+  static VoidCallback? onLeave;
+
+  static bool get inForeground => _i._foreground;
 
   /// Écran qui contient un widget : nom de la route (app:/…), sinon [fallback].
   static String? hostOf(BuildContext context, String? fallback) {
@@ -198,7 +253,7 @@ class StatsService with WidgetsBindingObserver {
       if (ty != 'ping' && now.difference(_lastActivity) > _sessionIdle) {
         _sid = _randId(16);
         _lastActivity = now;
-        _queue.add(_ev('act', 'app_open', p, null, null));
+        _queue.add(_ev('act', 'app_open', p, null, {'t': _trackVersion}));
       }
       if (ty != 'ping') _lastActivity = now;
       if (_queue.length >= _maxQueue) _queue.removeAt(0);
@@ -265,6 +320,9 @@ class StatsService with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive ||
         state == AppLifecycleState.detached) {
+      try {
+        onLeave?.call();
+      } catch (_) {}
       _flush();
     }
   }

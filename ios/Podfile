@@ -34,6 +34,11 @@ target 'Runner' do
   use_modular_headers!
 
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+
+  # Réseau Meta Audience Network branché dans LevelPlay (contient le SDK Meta 6.22.1).
+  # Le SDK LevelPlay lui-même est fourni par le plugin Flutter.
+  pod 'IronSourceFacebookAdapter', '5.6.0.0'
+
   target 'RunnerTests' do
     inherit! :search_paths
   end

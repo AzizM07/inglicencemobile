@@ -4,23 +4,15 @@
 // Recherche par sigle / nom / ville. Touche une carte -> EcoleInfoScreen
 // (la fiche de l'école : infos + filières + licences acceptées).
 //
-// MONÉTISATION : natif in-feed personnalisé (style _EcoleCard) toutes les
-// _kAdEvery écoles, plafonné à _kMaxAds, préchargé + gardé en cache.
-// L'ID du bloc natif vient de AdIds.native (ad_service.dart).
+// PUB : seulement la bannière commune à toute l'app (BannerSlot).
 
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
-import '../services/ad_service.dart';
 import '../services/dataset_service.dart';
-import '../services/native_ad_manager.dart';
 import 'ecole_info_screen.dart';
-
-const int _kAdEvery = 5;
-const int _kMaxAds = 3;
-const double _kNativeAdHeight = 270;
 
 class EcolesScreen extends StatefulWidget {
   const EcolesScreen({super.key});
@@ -32,24 +24,10 @@ class _EcolesScreenState extends State<EcolesScreen> {
   late Future<List<Map<String, dynamic>>> _future;
   String _q = '';
 
-  /// Natifs in-feed : préchargés + gardés en cache pour la durée de l'écran.
-  late final NativeAdManager _adManager;
-
   @override
   void initState() {
     super.initState();
-    _adManager = NativeAdManager(
-      adUnitId: AdIds.native,
-      factoryId: 'ecoleAdFactory',
-      maxAds: _kMaxAds,
-    );
     _future = _load();
-  }
-
-  @override
-  void dispose() {
-    _adManager.dispose();
-    super.dispose();
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
@@ -71,11 +49,15 @@ class _EcolesScreenState extends State<EcolesScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppHeader(
+              leading: HeaderIconButton(
+                icon: Icons.arrow_back,
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
               eyebrow: 'Répertoire · Mutation MESRS',
               title: 'Les écoles d\'ingénieurs',
               bottom: _searchField('Rechercher (sigle, nom, ville)…'),
             ),
-            const StickyBannerAd(),
+            const BannerSlot(),
             Expanded(child: SafeArea(top: false, child: _body())),
           ],
         ),
@@ -135,24 +117,13 @@ class _EcolesScreenState extends State<EcolesScreen> {
     );
   }
 
-  /// Liste : cartes écoles + un natif in-feed toutes les [_kAdEvery] écoles
-  /// (jamais 1re/dernier, jamais deux collés), plafonné à [_kMaxAds], préchargé.
+  /// Liste des cartes écoles.
   List<Widget> _buildFeed(List<Map<String, dynamic>> list) {
     final children = <Widget>[];
-    int adSlot = 0;
     for (int i = 0; i < list.length; i++) {
       if (i > 0) children.add(const SizedBox(height: 12));
       children.add(_EcoleCard(ecole: list[i]));
-      final bool fin = (i + 1) % _kAdEvery == 0;
-      final bool reste = i < list.length - 1;
-      if (fin && reste && adSlot < _kMaxAds) {
-        children.add(const SizedBox(height: 12));
-        children.add(InFeedNativeAd(
-            manager: _adManager, slotIndex: adSlot, height: _kNativeAdHeight));
-        adSlot++;
-      }
     }
-    _adManager.preload(adSlot);
     return children;
   }
 

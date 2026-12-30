@@ -12,11 +12,11 @@
 //   id, sigle, nom, adresse, contact, total_places_annee1,
 //   filieres[] : { code, nom, places, licences_acceptees[] }
 //
-// PUB : bannière FIXE en bas (AnchoredBannerAd), visible pendant le scroll.
+// PUB : bannière unique pour toute l'app (widgets/persistent_banner_ad.dart).
 
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
 import 'ecole_detail_screen.dart';
@@ -52,11 +52,14 @@ class EcoleInfoScreen extends StatelessWidget {
         child: Column(
           children: [
             AppHeader(
-              onBack: () => Navigator.of(context).maybePop(),
+              leading: HeaderIconButton(
+                icon: Icons.arrow_back,
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
               eyebrow: 'Répertoire · Mutation MESRS',
               title: _sigle,
             ),
-            const StickyBannerAd(),
+            const BannerSlot(),
             Expanded(
               child: SafeArea(
                 top: false,

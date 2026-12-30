@@ -15,6 +15,7 @@
 // ⚠️ Ne clique pas sur les pubs affichées : ce sont de vraies annonces.
 
 import '../main.dart' show kAdsTestMode;
+import '../services/stats_service.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -37,8 +38,9 @@ class LevelPlayIds {
   static const String rewardedAndroid = 'qm0l9w8c58qkhvbu';
   static const String nativeAndroid = '1eg5uaoepu45f3u2';
 
-  // Blocs iOS — à remplir quand tu les auras créés.
-  static const String bannerIos = '';
+  // Blocs iOS. Seule la bannière existe : l'interstitiel et la vidéo ne sont
+  // pas utilisés pour l'instant (voir kInterstitielActif dans ad_service.dart).
+  static const String bannerIos = 'bm6pea7anhezhqxo'; // Banner_iOS
   static const String interstitialIos = '';
   static const String rewardedIos = '';
 
@@ -62,6 +64,17 @@ class LevelPlayService with LevelPlayInitListener {
   static final LevelPlayService instance = LevelPlayService._();
 
   Completer<bool>? _init;
+  final Stopwatch _sw = Stopwatch(); // durée du démarrage (PUBS_V1)
+
+  // iOS : LevelPlay démarre APRÈS la réponse à « Autoriser le suivi ? », sinon
+  // la première session est toujours traitée comme non personnalisée.
+  final Completer<void> _att = Completer<void>();
+
+  /// À appeler une fois la question de suivi Apple réglée (réponse ou erreur).
+  void trackingAnswered() {
+    if (!_att.isCompleted) _att.complete();
+  }
+
   LpLogger _log = _lpPrint;
 
   bool get isReady => _init?.isCompleted == true && _ready;
@@ -78,6 +91,10 @@ class LevelPlayService with LevelPlayInitListener {
     _log('Init LevelPlay (appKey ${LevelPlayIds.appKey})…');
 
     () async {
+      if (Platform.isIOS) await _att.future;
+      _sw
+        ..reset()
+        ..start();
       try {
         // Logs détaillés des adaptateurs + vérification de l'intégration
         // (résultat dans logcat, tag « IronSource »).
@@ -90,6 +107,7 @@ class LevelPlayService with LevelPlayInitListener {
         await LevelPlay.init(initRequest: request, initListener: this);
       } on PlatformException catch (e) {
         _log('❌ Init : PlatformException $e');
+        StatsService.ad('init_fail', 'sdk', error: e);
         _finish(false);
       }
     }();
@@ -109,12 +127,14 @@ class LevelPlayService with LevelPlayInitListener {
   @override
   void onInitSuccess(LevelPlayConfiguration configuration) {
     _log('✅ Init réussie');
+    StatsService.ad('init_ok', 'sdk', extra: {'ms': _sw.elapsedMilliseconds});
     _finish(true);
   }
 
   @override
   void onInitFailed(LevelPlayInitError error) {
     _log('❌ Init échouée : $error');
+    StatsService.ad('init_fail', 'sdk', error: error);
     _finish(false);
   }
 }

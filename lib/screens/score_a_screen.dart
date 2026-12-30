@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
-import '../widgets/sticky_banner_ad.dart';
 import '../logic/score_a.dart';
 import '../services/score_a_store.dart';
 import '../services/ad_service.dart';
 import '../services/stats_service.dart';
 
 // PUBS :
-//  • bannière 320x50 SOUS LE HEADER (TopBannerAd), à la place du texte
-//    d'intro ; elle reste collée au header pendant le scroll et ne prend
-//    aucune place tant qu'elle n'est pas chargée ;
-//  • natif sous le résultat (AdIds.native).
+//  • la bannière unique de l'app se pose sous l'en-tête (BannerSlot).
 //
 // FORMULAIRE — design « A · Minimal » :
 //  • une carte blanche par section, titre précédé d'un petit trait bleu ;
@@ -33,7 +30,7 @@ const Color _kHomeText = Color(0xFF5A72F2); // même bleu, un peu plus foncé po
 class ScoreAScreen extends StatefulWidget {
   const ScoreAScreen({super.key, this.active = true});
 
-  /// false tant que l'onglet n'a jamais été ouvert (la bannière ne démarre pas avant).
+  /// true quand l'onglet est affiché.
   final bool active;
   @override
   State<ScoreAScreen> createState() => _ScoreAScreenState();
@@ -121,7 +118,7 @@ class _ScoreAScreenState extends State<ScoreAScreen> {
             title: 'Calculer le Score A',
             color: _kHome,
           ),
-          StickyBannerAd(active: widget.active, host: 'app:/score-a'),
+          BannerSlot(active: widget.active),
           // Pas de SafeArea : la liste va jusqu'en bas de l'écran et son
           // padding bas (qui inclut la hauteur de la navbar grâce à
           // extendBody) évite que le contenu soit caché par la barre.

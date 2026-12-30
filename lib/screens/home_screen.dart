@@ -2,27 +2,24 @@
 //
 // HOME_Z1_V1
 //
-// Structure (tout défile, aucun débordement sur petit écran) :
-//   1. En-tête lavande + vague blanche : Score A en grand, licence, étapes.
-//   2. Deux grandes cartes : Score A (lavande) · Score E (pêche).
-//   3. Grande carte verte « Voir ma chance » (vidéo récompensée).
-//   4. Pub native : AUCUN espace tant qu'elle n'est pas chargée, puis le bloc
-//      s'ouvre en douceur (voir widgets/lp_native_ad.dart).
+// Structure (l'en-tête et la pub restent fixes, le reste défile) :
+//   1. En-tête lavande fixe : logo, session, Score A, étapes (HOME_CHEVAL_V1).
+//   2. Bannière commune posée À CHEVAL sur le bord bas de l'en-tête
+//      (BannerSlot, persistent_banner_ad.dart).
+//   3. Deux grandes cartes : Score A (lavande) · Score E (pêche).
+//   4. Grande carte verte « Voir ma chance » (ouverture directe, sans vidéo).
 //   5. « Explorer » : Les écoles · Les admis · Concours (liste blanche simple).
 //
 // INTERSTITIEL : « Les écoles » et « Les admis » comptent comme UNE action
 // chacune, au retour de l'écran (InterstitialAdService.registerAction).
-// RÉCOMPENSÉ : la carte « Voir ma chance » (vidéo courte Meta via LevelPlay).
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:unity_levelplay_mediation/unity_levelplay_mediation.dart';
-import '../widgets/lp_native_ad.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../services/ad_service.dart';
 import '../services/score_a_store.dart';
 import '../services/licence_store.dart';
-import 'levelplay_test_screen.dart' show LevelPlayService;
 import 'admis_screen.dart';
 import 'ecoles_screen.dart';
 import 'chance_screen.dart';
@@ -33,14 +30,16 @@ const Color _kBg = Color(0xFFF8F9FD);
 const Color _kLav = Color(0xFF6F86FF); // en-tête + carte Score A
 const Color _kLavSoft = Color(0xFFE3E8FF);
 const Color _kPeach = Color(0xFFFFA38F); // carte Score E
-const Color _kPeachSoft = Color(0xFFFFF0EC);
 const Color _kMint = Color(0xFF3DBE8B); // carte Voir ma chance
 const Color _kMintDark = Color(0xFF2A9E72);
-const Color _kMintBar = Color(0xFF7FF0C3);
+const Color _kMintBar = Color(0xFF7FF0C3); // progression sur le lavande
 const Color _kInk = Color(0xFF1E2340);
 const Color _kMuted = Color(0xFF6A7090);
 const Color _kLine = Color(0xFFF0F1F6);
 const Color _kChevron = Color(0xFFB4B9CC);
+
+/// Partie de la bannière qui recouvre l'en-tête (la moitié de ses 58 px).
+const double _kOverlap = 29;
 
 TextStyle _u(double size, FontWeight w, Color c,
         {double? height, double spacing = 0}) =>
@@ -56,9 +55,12 @@ String _fmt(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
 class HomeScreen extends StatelessWidget {
   /// [onNavigate] : 1 = Score A, 2 = Score E (index des onglets du RootShell)
-  const HomeScreen({super.key, required this.onNavigate});
+  const HomeScreen({super.key, required this.onNavigate, this.active = true});
 
   final void Function(int tabIndex) onNavigate;
+
+  /// true quand l'onglet Accueil est affiché (place de la bannière).
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -72,8 +74,8 @@ class HomeScreen extends StatelessWidget {
       ),
       child: ColoredBox(
         color: _kBg,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(bottom: 16 + bottom),
+        child: _withTopBar(SingleChildScrollView(
+          padding: EdgeInsets.only(top: 12, bottom: 16 + bottom),
           child: Align(
             alignment: Alignment.topCenter,
             child: ConstrainedBox(
@@ -90,9 +92,8 @@ class HomeScreen extends StatelessWidget {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _Header(scoreA: snap?.total, licence: licLabel),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -104,11 +105,11 @@ class HomeScreen extends StatelessWidget {
                                       Expanded(
                                         child: _StepCard(
                                           color: _kLav,
-                                          soft: _kLavSoft,
-                                          step: 'ÉTAPE 1',
+                                          ink: const Color(0xFF4A5FD6),
+                                          icon: Icons.calculate_rounded,
                                           title: 'Score A',
-                                          value: snap == null ? 'À calculer' : _fmt(snap.total),
-                                          foot: snap == null ? 'Commencer' : 'Calculé · Modifier',
+                                          value: snap == null ? null : _fmt(snap.total),
+                                          action: 'Calculer',
                                           onTap: () => onNavigate(1),
                                         ),
                                       ),
@@ -116,11 +117,11 @@ class HomeScreen extends StatelessWidget {
                                       Expanded(
                                         child: _StepCard(
                                           color: _kPeach,
-                                          soft: _kPeachSoft,
-                                          step: 'ÉTAPE 2',
+                                          ink: const Color(0xFFC2492F),
+                                          icon: Icons.school_rounded,
                                           title: 'Score E',
-                                          value: hasLic ? 'Mes écoles' : 'À calculer',
-                                          foot: hasLic ? 'Licence choisie · Modifier' : 'Choisis ta licence',
+                                          value: hasLic ? 'Mes écoles' : null,
+                                          action: 'Choisir',
                                           onTap: () => onNavigate(2),
                                         ),
                                       ),
@@ -129,14 +130,6 @@ class HomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 12),
                                 const _ChanceCard(),
-                                // ▼ Pub native : 0 px tant qu'elle n'est pas
-                                // chargée, puis le bloc s'ouvre (12 px au-dessus).
-                                const LpNativeAdView(
-                                  height: 120,
-                                  template: LevelPlayTemplateType.SMALL,
-                                  radius: 20,
-                                  topSpacing: 12,
-                                ),
                                 const SizedBox(height: 18),
                                 Padding(
                                   padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -154,10 +147,21 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
           ),
-        ),
+        )),
       ),
     );
   }
+
+  /// En-tête, puis la place de la bannière, puis le contenu qui défile dessous.
+  /// above négatif : la pub remonte de la moitié de sa hauteur sur le bleu.
+  /// below : écart avec les cartes Score A / Score E (clics par erreur).
+  Widget _withTopBar(Widget content) => Column(
+        children: [
+          const _TopBar(),
+          BannerSlot(active: active, above: -_kOverlap, below: 12),
+          Expanded(child: content),
+        ],
+      );
 
   void _showSoon(BuildContext context) {
     showDialog(
@@ -199,214 +203,184 @@ class HomeScreen extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-//  EN-TÊTE LAVANDE + VAGUE
+//  EN-TÊTE : LOGO + SCORE (la bannière se pose sur son bord bas)
 // ─────────────────────────────────────────────────────────────────────────
-class _Header extends StatelessWidget {
-  const _Header({required this.scoreA, required this.licence});
-
-  final double? scoreA;
-  final String? licence;
+class _TopBar extends StatelessWidget {
+  const _TopBar();
 
   @override
   Widget build(BuildContext context) {
     final double top = MediaQuery.paddingOf(context).top;
     final now = DateTime.now();
     final int session = now.month >= 9 ? now.year + 1 : now.year;
-    final int done = (scoreA != null ? 1 : 0) + (licence != null ? 1 : 0);
 
-    final String pill = licence != null
-        ? 'Licence : $licence'
-        : (scoreA != null ? 'Prochaine étape : choisis ta licence' : 'Commence par ton Score A');
+    return Container(
+      width: double.infinity,
+      // Sans pub sur la plateforme : pas de place perdue en bas du bleu.
+      padding: EdgeInsets.fromLTRB(
+          18, top + 10, 18, AdIds.enabled ? _kOverlap + 17 : 18),
+      decoration: const BoxDecoration(
+        color: _kLav,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Image.asset(
+                'assets/images/logo2.png',
+                width: 38,
+                height: 38,
+                // si l'image manque : on retombe sur le carré « IL »
+                errorBuilder: (_, __, ___) => Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.18),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text('IL', style: _u(14, FontWeight.w800, Colors.white)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ing-Licence',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _u(18, FontWeight.w800, Colors.white, height: 1.15, spacing: -0.3)),
+                    Text('Concours spécifiques',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _u(12, FontWeight.w600, _kLavSoft)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text('Session $session', style: _u(11.5, FontWeight.w700, Colors.white)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          ValueListenableBuilder<ScoreASnapshot?>(
+            valueListenable: ScoreAStore.current,
+            builder: (context, snap, _) =>
+                ValueListenableBuilder<LicenceSnapshot?>(
+              valueListenable: LicenceStore.current,
+              builder: (context, lic, _) => _ScoreLine(
+                scoreA: snap?.total,
+                hasLicence: lic != null && lic.label.isNotEmpty,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Score A, étapes faites et barre de progression, sur le fond lavande.
+class _ScoreLine extends StatelessWidget {
+  const _ScoreLine({required this.scoreA, required this.hasLicence});
+
+  final double? scoreA;
+  final bool hasLicence;
+
+  @override
+  Widget build(BuildContext context) {
+    final int done = (scoreA != null ? 1 : 0) + (hasLicence ? 1 : 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ClipRect(
-          child: ColoredBox(
-            color: _kLav,
-            child: Stack(
-              children: [
-                // Cercles très légers (profondeur, sans charger).
-                Positioned(right: -60, top: -70, child: _ring(220, 28)),
-                Positioned(right: 70, top: 120 + top, child: _ring(90, 16)),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(18, top + 14, 18, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Image.asset(
-                            'assets/images/logo2.png',
-                            width: 44,
-                            height: 44,
-                            // si l'image manque : on retombe sur le carré « IL »
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 36,
-                              height: 36,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text('IL', style: _u(14, FontWeight.w800, Colors.white)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Ing-Licence', style: _u(17, FontWeight.w800, Colors.white, height: 1.1)),
-                                Text('Bienvenue', style: _u(12, FontWeight.w600, _kLavSoft)),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.18),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text('Session $session', style: _u(11, FontWeight.w700, Colors.white)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Ton Score A', style: _u(12, FontWeight.w700, _kLavSoft)),
-                                const SizedBox(height: 2),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    scoreA == null ? '—' : _fmt(scoreA!),
-                                    style: _u(48, FontWeight.w800, Colors.white, height: 1, spacing: -1.5),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text.rich(TextSpan(children: [
-                                TextSpan(text: '$done', style: _u(24, FontWeight.w800, Colors.white)),
-                                TextSpan(text: ' / 3', style: _u(14, FontWeight.w700, _kLavSoft)),
-                              ])),
-                              Text('étapes faites', style: _u(11, FontWeight.w600, _kLavSoft)),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(pill,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _u(11.5, FontWeight.w700, Colors.white)),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: SizedBox(
-                          height: 7,
-                          child: Stack(
-                            children: [
-                              Container(color: Colors.white.withOpacity(0.25)),
-                              FractionallySizedBox(
-                                widthFactor: done == 0 ? 0.04 : done / 3,
-                                child: Container(color: _kMintBar),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Ton Score A', style: _u(12.5, FontWeight.w700, _kLavSoft)),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      scoreA == null ? '—' : _fmt(scoreA!),
+                      style: _u(36, FontWeight.w800, Colors.white, height: 1, spacing: -1),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.18),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text('$done / 3 étapes',
+                  style: _u(12, FontWeight.w700, Colors.white)),
+            ),
+          ],
         ),
-        SizedBox(
-          height: 26,
-          child: CustomPaint(painter: _WavePainter(_kLav)),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: done == 0 ? 0.04 : done / 3,
+            minHeight: 7,
+            backgroundColor: Colors.white.withOpacity(0.25),
+            color: _kMintBar,
+          ),
         ),
       ],
     );
   }
-
-  Widget _ring(double size, double width) => Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withOpacity(0.08), width: width),
-        ),
-      );
-}
-
-class _WavePainter extends CustomPainter {
-  _WavePainter(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final k = size.height / 26;
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(w, 0)
-      ..lineTo(w, 8 * k)
-      ..cubicTo(w * 0.846, 30 * k, w * 0.667, 30 * k, w * 0.5, 16 * k)
-      ..cubicTo(w * 0.333, 2 * k, w * 0.154, 2 * k, 0, 22 * k)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _WavePainter old) => old.color != color;
 }
 
 // ─────────────────────────────────────────────────────────────────────────
 //  CARTES SCORE A / SCORE E
 // ─────────────────────────────────────────────────────────────────────────
+/// Style « Grande icône » (CARD_ICONE_V1) : fond de couleur, grande icône
+/// coupée dans le coin. Avant le calcul : bouton blanc. Après : la valeur.
 class _StepCard extends StatelessWidget {
   const _StepCard({
     required this.color,
-    required this.soft,
-    required this.step,
+    required this.ink,
+    required this.icon,
     required this.title,
     required this.value,
-    required this.foot,
+    required this.action,
     required this.onTap,
   });
 
   final Color color;
-  final Color soft;
-  final String step;
+  final Color ink;
+  final IconData icon;
   final String title;
-  final String value;
-  final String foot;
+
+  /// Score ou « Mes écoles ». `null` tant que l'étape n'est pas faite.
+  final String? value;
+
+  /// Texte du bouton blanc, affiché quand [value] est `null`.
+  final String action;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final String? v = value;
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
@@ -417,49 +391,53 @@ class _StepCard extends StatelessWidget {
       child: Material(
         color: color,
         borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(15, 13, 13, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(step, style: _u(10, FontWeight.w800, soft, spacing: 1)),
-                    ),
-                    Container(
-                      width: 26,
-                      height: 26,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.25),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text('›', style: _u(17, FontWeight.w800, Colors.white, height: 1.05)),
-                    ),
-                  ],
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                right: -20,
+                bottom: -22,
+                child: ExcludeSemantics(
+                  child: Transform.rotate(
+                    angle: -0.21,
+                    child: Icon(icon, size: 104, color: Colors.white.withOpacity(0.25)),
+                  ),
                 ),
-                Column(
+              ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(title, style: _u(19, FontWeight.w800, Colors.white)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(value, style: _u(30, FontWeight.w800, Colors.white, height: 1.05, spacing: -0.8)),
+                      child: Text(title, style: _u(22, FontWeight.w800, Colors.white, spacing: -0.4)),
                     ),
+                    if (v == null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(action, style: _u(12.5, FontWeight.w800, ink)),
+                      )
+                    else
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(v,
+                            style: _u(27, FontWeight.w800, Colors.white, height: 1.1, spacing: -0.8)),
+                      ),
                   ],
                 ),
-                Text(foot,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _u(11.5, FontWeight.w700, soft)),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -468,124 +446,13 @@ class _StepCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-//  « VOIR MA CHANCE » — récompensé (Meta via Unity LevelPlay)
+//  « VOIR MA CHANCE » — ouvre directement le simulateur (plus de vidéo)
 // ─────────────────────────────────────────────────────────────────────────
-//
-// Opt-in : l'utilisateur regarde une courte vidéo pour ouvrir « Voir ma
-// chance ». Précharge et recharge automatiquement. Le simulateur s'ouvre
-// APRÈS la fermeture de la vidéo, seulement si la récompense est obtenue.
-// Sans IDs de pub (ex. iOS), la carte ouvre directement le simulateur.
-class _ChanceCard extends StatefulWidget {
+class _ChanceCard extends StatelessWidget {
   const _ChanceCard();
 
   @override
-  State<_ChanceCard> createState() => _ChanceCardState();
-}
-
-class _ChanceCardState extends State<_ChanceCard> {
-  LevelPlayRewardedAd? _ad;
-  bool _ready = false;
-  bool _loading = false;
-  bool _failed = false;
-  bool _rewarded = false;
-  int _retries = 0;
-  static const int _maxRetries = 3;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    if (!AdIds.enabled || _loading || _ready) return;
-    _loading = true;
-    final bool ok = await LevelPlayService.instance.ensureInit();
-    if (!mounted) return;
-    if (!ok) {
-      _onLoadFailed('init LevelPlay');
-      return;
-    }
-    _ad ??= LevelPlayRewardedAd(adUnitId: AdIds.rewarded)
-      ..setListener(_RewardedListener(
-        onLoaded: () {
-          _loading = false;
-          _retries = 0;
-          logAdLoaded('Récompensé', host: 'app:/home');
-          if (mounted) {
-            setState(() {
-              _ready = true;
-              _failed = false;
-            });
-          }
-        },
-        onLoadFailed: _onLoadFailed,
-        onRewarded: () {
-          _rewarded = true;
-          StatsService.ad('reward', 'rewarded', host: 'app:/home'); // STATS_V1
-          StatsService.act('reward_unlock');
-        },
-        onClosed: () {
-          if (mounted) setState(() => _ready = false);
-          final bool earned = _rewarded;
-          _rewarded = false;
-          _load(); // précharge la prochaine
-          if (earned) _openChance();
-        },
-      ));
-    StatsService.ad('request', 'rewarded', host: 'app:/home'); // STATS_V1
-    StatsService.ad('request', 'rewarded'); // STATS_V1
-    _ad!.loadAd();
-  }
-
-  void _onLoadFailed(Object error) {
-    _loading = false;
-    _ready = false;
-    logAdError('Récompensé', error, host: 'app:/home');
-    if (mounted) setState(() => _failed = true);
-    if (_retries < _maxRetries) {
-      _retries++;
-      Future.delayed(const Duration(seconds: 5), () {
-        if (mounted) _load();
-      });
-    }
-  }
-
-  void _openChance() {
-    if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'app:/chance'), builder: (_) => const ChanceScreen()));
-  }
-
-  Future<void> _onTap() async {
-    if (!AdIds.enabled) {
-      _openChance();
-      return;
-    }
-    if (_ready && _ad != null) {
-      setState(() => _ready = false); // consommée ; onClosed rechargera
-      try {
-        _ad!.showAd(placementName: 'Default');
-      } catch (e) {
-        logAdError('Récompensé (affichage)', e);
-        _load();
-      }
-      return;
-    }
-    _load();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('La vidéo n\'est pas encore prête, réessaie dans un instant.')),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final String button = !AdIds.enabled || _ready
-        ? 'Voir ›'
-        : (_failed ? 'Réessayer' : 'Chargement…');
-    final String sub = AdIds.enabled
-        ? 'Courte vidéo, puis ton classement école par école'
-        : 'Ton classement école par école';
-
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
@@ -598,7 +465,10 @@ class _ChanceCardState extends State<_ChanceCard> {
         borderRadius: BorderRadius.circular(22),
         child: InkWell(
           borderRadius: BorderRadius.circular(22),
-          onTap: _onTap,
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            settings: const RouteSettings(name: 'app:/chance'),
+            builder: (_) => const ChanceScreen(),
+          )),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 15, 14, 15),
             child: Row(
@@ -611,7 +481,7 @@ class _ChanceCardState extends State<_ChanceCard> {
                       const SizedBox(height: 3),
                       Text('Voir ma chance', style: _u(21, FontWeight.w800, Colors.white)),
                       const SizedBox(height: 2),
-                      Text(sub, style: _u(12, FontWeight.w600, const Color(0xFFE3FFF2))),
+                      Text('Ton classement école par école', style: _u(12, FontWeight.w600, const Color(0xFFE3FFF2))),
                     ],
                   ),
                 ),
@@ -622,7 +492,7 @@ class _ChanceCardState extends State<_ChanceCard> {
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: Text(button, style: _u(13, FontWeight.w800, _kMintDark)),
+                  child: Text('Voir ›', style: _u(13, FontWeight.w800, _kMintDark)),
                 ),
               ],
             ),
@@ -631,44 +501,6 @@ class _ChanceCardState extends State<_ChanceCard> {
       ),
     );
   }
-}
-
-class _RewardedListener with LevelPlayRewardedAdListener {
-  _RewardedListener({
-    required this.onLoaded,
-    required this.onLoadFailed,
-    required this.onRewarded,
-    required this.onClosed,
-  });
-
-  final VoidCallback onLoaded;
-  final void Function(Object error) onLoadFailed;
-  final VoidCallback onRewarded;
-  final VoidCallback onClosed;
-
-  @override
-  void onAdLoaded(LevelPlayAdInfo adInfo) => onLoaded();
-
-  @override
-  void onAdLoadFailed(LevelPlayAdError error) => onLoadFailed(error);
-
-  @override
-  void onAdDisplayed(LevelPlayAdInfo adInfo) => StatsService.ad('impression', 'rewarded', host: 'app:/home'); // STATS_V1
-
-  @override
-  void onAdDisplayFailed(LevelPlayAdError error, LevelPlayAdInfo adInfo) => onClosed();
-
-  @override
-  void onAdRewarded(LevelPlayReward reward, LevelPlayAdInfo adInfo) => onRewarded();
-
-  @override
-  void onAdClicked(LevelPlayAdInfo adInfo) => StatsService.ad('click', 'rewarded', host: 'app:/home'); // STATS_V1
-
-  @override
-  void onAdClosed(LevelPlayAdInfo adInfo) => onClosed();
-
-  @override
-  void onAdInfoChanged(LevelPlayAdInfo adInfo) {}
 }
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -1,27 +1,14 @@
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../widgets/app_background.dart';
 import '../widgets/app_header.dart';
 import '../services/dataset_service.dart';
 import 'ecole_detail_screen.dart';
 import '../services/ad_service.dart';
 import '../services/licence_store.dart';
-import '../services/native_ad_manager.dart';
 
-// PUBS : l'ID du bloc natif vient de AdIds.native (ad_service.dart).
-
-// Rythme du natif in-feed : une pub toutes les _kAdEvery écoles, avec un
-// plafond _kMaxAds pour ne jamais charger trop de natifs d'un coup (fill /
-// rate-limit AdMob). Change juste ces deux valeurs pour ajuster (4/5/6…).
-const int _kAdEvery = 5;
-const int _kMaxAds = 3;
-
-// Hauteur de la carte native PERSONNALISÉE (layout Android
-// ecole_native_ad.xml). 205 laisse de la marge pour que le bouton « Install »
-// ne soit jamais rogné. Si tu la trouves trop haute, passe le body à
-// maxLines="1" dans le XML et redescends vers ~170.
-const double _kNativeAdHeight = 270;
+// PUB : la bannière commune à toute l'app (BannerSlot) et l'interstitiel.
 
 // Nombre de filières affichées sur une carte avant « +N ».
 const int _kChipsPreview = 4;
@@ -50,9 +37,6 @@ const Color _kLine = Color(0xFFEEF0F7);
 ///  • le bas de la liste n'est plus caché par la barre de navigation.
 ///
 /// MONÉTISATION :
-///  • Natif in-feed : une carte pub PERSONNALISÉE tous les _kAdEvery résultats,
-///    plafonnée à _kMaxAds. Les annonces sont PRÉCHARGÉES et MISES EN CACHE par
-///    NativeAdManager → elles restent à leur place quand on scrolle.
 ///  • Interstitiel : SEUL déclencheur gardé = l'ouverture de fiche école
 ///    (InterstitialAdService.registerEcoleOpen) → une pub toutes les 3 fiches
 ///    ouvertes, avec un cap de temps de 60 s (voir ad_service.dart). Le choix
@@ -60,7 +44,7 @@ const Color _kLine = Color(0xFFEEF0F7);
 class ScoreEScreen extends StatefulWidget {
   const ScoreEScreen({super.key, this.active = true});
 
-  /// true quand l'onglet est affiché (relance la bannière si besoin).
+  /// true quand l'onglet est affiché.
   final bool active;
   @override
   State<ScoreEScreen> createState() => _ScoreEScreenState();
@@ -72,30 +56,15 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
   /// Licence sélectionnée par l'étudiant.
   Map<String, dynamic>? _selected;
 
-  /// Gestionnaire de natifs : précharge + garde les annonces en cache pour
-  /// toute la durée de vie de l'écran.
-  late final NativeAdManager _adManager;
-
   @override
   void initState() {
     super.initState();
-    _adManager = NativeAdManager(
-      adUnitId: AdIds.native,
-      factoryId: 'ecoleAdFactory',
-      maxAds: _kMaxAds,
-    );
     _future = _load();
     // Recharge la dernière licence enregistrée (partagée avec l'accueil).
     final saved = LicenceStore.current.value;
     if (saved != null) {
       _selected = saved.toMap();
     }
-  }
-
-  @override
-  void dispose() {
-    _adManager.dispose(); // libère toutes les annonces natives en cache
-    super.dispose();
   }
 
   Future<_ScoreEData> _load() async {
@@ -162,7 +131,7 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
               },
             ),
           ),
-          StickyBannerAd(active: widget.active, host: 'app:/score-e'),
+          BannerSlot(active: widget.active),
           // Pas de SafeArea : les listes vont jusqu'en bas de l'écran et leur
           // padding bas (hauteur de la navbar incluse grâce à extendBody)
           // évite que le contenu soit caché par la barre.
@@ -252,30 +221,15 @@ class _ScoreEScreenState extends State<ScoreEScreen> {
     );
   }
 
-  /// Construit la liste défilante : cartes écoles + un natif in-feed tous les
-  /// [_kAdEvery] résultats (jamais en 1re position, jamais en dernier, jamais
-  /// deux collés), plafonné à [_kMaxAds]. Chaque natif reçoit un numéro de slot
-  /// stable, et on PRÉCHARGE d'avance le nombre exact de slots présents.
+  /// Cartes des écoles qui acceptent la licence.
   List<Widget> _buildFeed(List<_EcoleMatch> eligibles) {
     final children = <Widget>[];
-    int adSlot = 0;
 
     for (int i = 0; i < eligibles.length; i++) {
       if (i > 0) children.add(const SizedBox(height: 14));
       children.add(_EcoleCard(match: eligibles[i]));
-
-      final bool finDeBloc = (i + 1) % _kAdEvery == 0;
-      final bool resteApres = i < eligibles.length - 1;
-      if (finDeBloc && resteApres && adSlot < _kMaxAds) {
-        children.add(InFeedNativeAd(
-            manager: _adManager, slotIndex: adSlot, height: _kNativeAdHeight));
-        adSlot++;
-      }
     }
 
-    // Précharge exactement le nombre de slots réellement affichés (idempotent :
-    // les annonces déjà chargées/en cours ne sont pas rechargées).
-    _adManager.preload(adSlot);
     return children;
   }
 

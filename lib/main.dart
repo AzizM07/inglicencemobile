@@ -10,6 +10,7 @@ import 'screens/score_a_screen.dart';
 import 'screens/score_e_screen.dart';
 import 'services/ad_service.dart';
 import 'widgets/native_ad_preload.dart';
+import 'widgets/persistent_banner_ad.dart';
 import 'services/notification_service.dart';
 import 'services/update_service.dart';
 import 'screens/onboarding_screen.dart';
@@ -44,6 +45,7 @@ const List<String> kAdsTestDeviceIds = [
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  StatsService.catchErrors(); // PUBS_V1 : les bugs arrivent dans l'admin
 
   // NATIVE_PRELOAD_V4 : pubs Meta via LevelPlay, lancées EN PREMIER (sans attendre
   // Firebase ni la permission des notifications) + réserve de natifs préchargés.
@@ -54,21 +56,6 @@ Future<void> main() async {
       ensureInit: LevelPlayService.instance.ensureInit,
     );
     NativePreloader.instance.warmUp();
-  }
-
-  // --- Firebase / notifications push (FCM) ---
-  // Protégé par try/catch : si la config Firebase d'une plateforme manque
-  // (ex. iOS avant `flutterfire configure`), l'app démarre quand même,
-  // simplement sans notifications push, au lieu de crasher au lancement.
-  try {
-    // 1) Init Firebase (utilise lib/firebase_options.dart généré par flutterfire).
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-    // 2) Handler des messages reçus quand l'app est en arrière-plan / fermée.
-    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
-    // 3) Permission + canal + abonnement au topic « all » + affichage foreground.
-    await NotificationService.init();
-  } catch (e) {
-    debugPrint('Firebase / notifications désactivés : $e');
   }
 
   await ScoreAStore.init(); // recharge le Score A enregistré (session précédente)
@@ -89,11 +76,28 @@ Future<void> main() async {
   }
 
   StatsService.init(); // STATS_V1 (sans await : ne bloque pas le démarrage)
-  InterstitialAdService.load();
+  // PERSISTENT_BANNER_V1 : le plein écran se précharge APRÈS la bannière.
+  PersistentBannerHost.firstResult.then((_) => InterstitialAdService.load());
   await VersionGate.init(); // GATE_V1 (blocage des anciennes versions)
   final bool onboardingVu = await OnboardingScreen.aEteVu();
 
+  // Connu avant la 1re image : pas de pub pendant la bienvenue.
+  FirstLaunch.onboarding.value = !onboardingVu;
+
   runApp(IngLicenceApp(afficherOnboarding: !onboardingVu));
+}
+
+/// Firebase + notifications push. Lancé APRÈS le premier écran : la demande de
+/// permission et l'abonnement réseau ne retardent plus l'app ni les pubs.
+/// Si la config Firebase manque, l'app marche simplement sans notifications.
+Future<void> _initPush() async {
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
+    await NotificationService.init();
+  } catch (e) {
+    debugPrint('Firebase / notifications désactivés : $e');
+  }
 }
 
 class IngLicenceApp extends StatefulWidget {
@@ -114,19 +118,23 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
     // Elle doit s'afficher quand l'app est déjà visible, d'où le post-frame
     // + petit délai. Sans réponse « Autoriser », AdMob sert des pubs non
     // personnalisées (l'app marche quand même).
-    if (Platform.isIOS) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
+    // Les notifications viennent après : une seule fenêtre système à la fois.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (Platform.isIOS) {
         await Future.delayed(const Duration(milliseconds: 600));
         try {
-          final status = await AppTrackingTransparency.trackingAuthorizationStatus;
+          var status = await AppTrackingTransparency.trackingAuthorizationStatus;
           if (status == TrackingStatus.notDetermined) {
-            await AppTrackingTransparency.requestTrackingAuthorization();
+            status = await AppTrackingTransparency.requestTrackingAuthorization();
           }
+          StatsService.act('att', label: status.name); // PUBS_V1
         } catch (e) {
           debugPrint('ATT indisponible : $e');
         }
-      });
-    }
+        LevelPlayService.instance.trackingAnswered(); // les pubs peuvent démarrer
+      }
+      await _initPush();
+    });
 
     // Mise à jour flexible (Android + iOS) : quelques secondes après
     // l'ouverture, pour ne pas se superposer à la fenêtre de suivi (iOS)
@@ -144,7 +152,10 @@ class _IngLicenceAppState extends State<IngLicenceApp> {
       // n'importe quel écran avant un interstitiel.
       navigatorKey: AdOverlay.navigatorKey,
       navigatorObservers: [StatsRouteObserver()], // STATS_V1
-      builder: (context, child) => VersionGate.wrap(StatsTapCapture(child: child ?? const SizedBox.shrink())), // STATS_V1 GATE_V1
+      // PERSISTENT_BANNER_V1 : une seule bannière, qui glisse d'une page à l'autre.
+      builder: (context, child) => PersistentBannerHost(
+        child: VersionGate.wrap(StatsTapCapture(child: child ?? const SizedBox.shrink())), // STATS_V1 GATE_V1
+      ),
       // Permet à UpdateService d'afficher le bandeau « nouvelle version ».
       scaffoldMessengerKey: UpdateService.messengerKey,
       title: 'Ing-Licence',
@@ -215,7 +226,7 @@ class _RootShellState extends State<RootShell> {
   Widget build(BuildContext context) {
     // Blog volontairement retiré de la version mobile.
     final pages = [
-      HomeScreen(onNavigate: _go),
+      HomeScreen(onNavigate: _go, active: _index == 0),
       ScoreAScreen(active: _index == 1),
       ScoreEScreen(active: _index == 2),
     ];

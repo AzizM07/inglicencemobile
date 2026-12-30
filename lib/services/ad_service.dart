@@ -10,15 +10,20 @@ import '../screens/levelplay_test_screen.dart'
 import 'stats_service.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════
+///  INTERRUPTEUR DE LA PUB PLEIN ÉCRAN (interstitiel + « Pub dans 3 »)
+/// ═══════════════════════════════════════════════════════════════════════
+/// false : bloquée. Rien n'est chargé, compté ni affiché ; le code reste là.
+/// true  : revient comme avant (4 actions ou 3 fiches, 60 s minimum entre deux).
+const bool kInterstitielActif = false;
+
+/// ═══════════════════════════════════════════════════════════════════════
 ///  PUBS — Meta Audience Network via Unity LevelPlay (AdMob supprimé).
 /// ═══════════════════════════════════════════════════════════════════════
 ///
 /// Les IDs des blocs sont dans LevelPlayIds (levelplay_test_screen.dart).
 /// Les écrans utilisent uniquement :
-///  • AnchoredBannerAd   → bannière fixe en bas (widgets/anchored_banner_ad.dart)
-///  • LpNativeAdView     → natif (widgets/lp_native_ad.dart)
-///  • InterstitialAdService (ci-dessous)
-///  • tuile « Voir ma chance » de l'accueil → récompensé
+///  • PersistentBannerHost → bannière unique de l'app (widgets/persistent_banner_ad.dart)
+///  • InterstitialAdService (ci-dessous), bloqué par kInterstitielActif
 class AdIds {
   /// Nom du placement « Native » créé dans LevelPlay (Setup → Placements)
   /// pour IngLicence. Laisse vide pour utiliser le placement par défaut.
@@ -34,12 +39,11 @@ class AdIds {
   static String get interstitial => LevelPlayIds.interstitial;
   static String get rewarded => LevelPlayIds.rewarded;
 
-  /// false = pas d'IDs pour cette plateforme (ex. iOS tant que les blocs iOS
-  /// ne sont pas créés) : aucune pub n'est demandée, l'app marche normalement.
-  static bool get enabled =>
-      LevelPlayIds.banner.isNotEmpty &&
-      LevelPlayIds.interstitial.isNotEmpty &&
-      LevelPlayIds.rewarded.isNotEmpty;
+  /// false = pas d'ID de bannière pour cette plateforme (iOS tant que le bloc
+  /// n'est pas créé) : aucune pub n'est demandée, l'app marche normalement.
+  /// La bannière est le seul format utilisé ; l'interstitiel vérifie son propre
+  /// ID dans InterstitialAdService.
+  static bool get enabled => LevelPlayIds.banner.isNotEmpty;
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -56,14 +60,25 @@ String _statsAdKind(String where) {
   return 'other';
 }
 
-void logAdLoaded(String where, {String? host}) {
+void logAdLoaded(String where, {String? host, Map<String, dynamic>? extra}) {
   debugPrint('[ADS] ✅ $where chargée');
-  StatsService.ad('loaded', _statsAdKind(where), host: host); // STATS_V1
+  StatsService.ad('loaded', _statsAdKind(where), host: host, extra: extra); // STATS_V1
 }
 
-void logAdError(String where, Object error, {String? host}) {
+/// Réseau qui fournit la pub (Meta, Unity Ads…). Lecture prudente : si le SDK
+/// change de forme, on perd seulement cette information, jamais la pub.
+Map<String, dynamic> adDetails(LevelPlayAdInfo info) {
+  try {
+    final dynamic d = info;
+    final net = '${d.adNetwork ?? ''}';
+    if (net.isNotEmpty) return {'net': net};
+  } catch (_) {}
+  return {};
+}
+
+void logAdError(String where, Object error, {String? host, Map<String, dynamic>? extra}) {
   debugPrint('[ADS] ❌ $where échec : $error');
-  StatsService.ad('failed', _statsAdKind(where), error: error, host: host); // STATS_V1
+  StatsService.ad('failed', _statsAdKind(where), error: error, host: host, extra: extra); // STATS_V1
 }
 
 /// Service interstitiel avec DEUX déclencheurs indépendants, un même pool
@@ -84,6 +99,10 @@ void logAdError(String where, Object error, {String? host}) {
 /// RECHARGEMENT après échec : délai PROGRESSIF (30 s, 60 s, 120 s, 240 s,
 /// puis 5 min max).
 class InterstitialAdService {
+  /// Pub plein écran autorisée ET bloc créé pour cette plateforme.
+  static bool get _enabled =>
+      kInterstitielActif && AdIds.interstitial.isNotEmpty;
+
   static LevelPlayInterstitialAd? _ad;
   static bool _ready = false;
   static bool _loading = false;
@@ -110,7 +129,7 @@ class InterstitialAdService {
   static bool _showing = false;
 
   static Future<void> load() async {
-    if (!AdIds.enabled || _loading || _ready) return;
+    if (!_enabled || _loading || _ready) return;
     _retryTimer?.cancel();
     _retryTimer = null;
     _loading = true;
@@ -163,6 +182,7 @@ class InterstitialAdService {
 
   /// Ouverture de fiche école (à appeler AU RETOUR de la fiche).
   static void registerEcoleOpen() {
+    if (!_enabled) return;
     _ecoleOpens++;
     if (_ecoleOpens < _everyEcole) return;
     if (_tryShow()) _ecoleOpens = 0;
@@ -170,6 +190,7 @@ class InterstitialAdService {
 
   /// Action générale significative (ex. « Calculer le Score A »).
   static void registerAction() {
+    if (!_enabled) return;
     _actions++;
     if (_actions < _every) return;
     if (_tryShow()) _actions = 0;
@@ -178,7 +199,7 @@ class InterstitialAdService {
   /// Tente d'afficher l'interstitiel. Retourne true UNIQUEMENT si la pub va
   /// réellement s'afficher (→ l'appelant remet alors son compteur à zéro).
   static bool _tryShow() {
-    if (!AdIds.enabled) return false;
+    if (!_enabled) return false;
     if (_showing) return false;
 
     final last = _lastShown;

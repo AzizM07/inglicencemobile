@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../widgets/sticky_banner_ad.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
+import '../widgets/persistent_banner_ad.dart';
 import '../services/dataset_service.dart';
 import '../services/score_a_store.dart';
 import '../logic/score_e_engine.dart' as engine;
@@ -23,8 +23,7 @@ import '../services/stats_service.dart';
 ///    champ « clignote » quelques secondes pour montrer qu'on peut le changer ;
 ///  • notes /20 (limitées 0 → 20) + bouton « Calculer » (navy) ;
 ///  • seuils et autres formules repliés sous « Seuils et autres formules » ;
-///  • BANNIÈRE PUB FIXE en bas (style Sofascore) : reste visible pendant le
-///    scroll ; n'occupe aucune place tant qu'elle n'est pas chargée.
+///  • bannière unique pour toute l'app (widgets/persistent_banner_ad.dart).
 /// Logique inchangée : score_e_engine, crosswalk, seuils, interstitiel.
 
 const Color _kPageBg = Color(0xFFF4F5F9);
@@ -125,7 +124,7 @@ class _EcoleDetailScreenState extends State<EcoleDetailScreen> {
                   scoreA: snap.data?.scoreA,
                   onBack: () => Navigator.of(context).maybePop(),
                 ),
-                const StickyBannerAd(),
+                const BannerSlot(),
                 Expanded(child: _body(snap)),
               ],
             );
